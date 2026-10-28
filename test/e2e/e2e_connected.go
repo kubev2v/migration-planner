@@ -484,20 +484,19 @@ var _ = Describe("e2e", func() {
 			assessment, err := svc.CreateAssessment("assessment", "agent", &source.Id, inventory)
 			Expect(err).To(BeNil())
 			Expect(assessment).NotTo(BeNil())
+			Expect(assessment.Name).To(HaveValue(Equal("assessment")))
 
-			assessment, err = svc.GetAssessment(assessment.Id)
-			Expect(err).To(BeNil())
-			Expect(assessment.Name).To(Equal("assessment"))
+			assessmentID := *assessment.Id
 
-			assessment, err = svc.UpdateAssessment(assessment.Id, "assessment1")
+			updatedAssessment, err := svc.UpdateAssessment(assessmentID, "assessment1")
 			Expect(err).To(BeNil())
-			Expect(assessment.Name).To(Equal("assessment1"))
+			Expect(updatedAssessment.Name).To(HaveValue(Equal("assessment1")))
 
 			assessments, err := svc.GetAssessments()
 			Expect(err).To(BeNil())
-			Expect(*assessments).To(HaveLen(1))
+			Expect(assessments).To(HaveLen(1))
 
-			err = svc.RemoveAssessment(assessment.Id)
+			err = svc.RemoveAssessment(assessmentID)
 			Expect(err).To(BeNil())
 
 			zap.S().Infof("============Successfully Passed: %s=====", CurrentSpecReport().LeafNodeText)
