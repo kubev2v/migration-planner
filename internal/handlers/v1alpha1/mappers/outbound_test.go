@@ -29,6 +29,34 @@ func TestMappers(t *testing.T) {
 	RunSpecs(t, "Mappers Suite")
 }
 
+var _ = Describe("AssessmentToV2API", func() {
+	DescribeTable("exposes the assessment UUID and name", func(sourceType string) {
+		assessmentID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
+		vcenterID := "22222222-2222-4222-8222-222222222222"
+		assessment := model2.Assessment{
+			ID:         assessmentID,
+			Name:       "test-assessment",
+			SourceType: sourceType,
+			MainInventory: model2.AssessmentInventory{
+				ID:        uuid.MustParse("33333333-3333-4333-8333-333333333333"),
+				VCenterID: vcenterID,
+			},
+		}
+		result := mappers.AssessmentToV2API(&assessment)
+		body, err := json.Marshal(result)
+		Expect(err).NotTo(HaveOccurred())
+		var response map[string]any
+		Expect(json.Unmarshal(body, &response)).To(Succeed())
+		Expect(response).To(HaveKeyWithValue("id", assessmentID.String()))
+		Expect(response).To(HaveKeyWithValue("name", "test-assessment"))
+		Expect(result.Data.Id).To(Equal(vcenterID))
+	},
+		Entry("inventory", service.SourceTypeInventory),
+		Entry("agent", service.SourceTypeAgent),
+		Entry("RVTools", service.SourceTypeRvtools),
+	)
+})
+
 var _ = Describe("SourceToApi", func() {
 	It("maps UpdateType when set", func() {
 		source := model.Source{
@@ -237,7 +265,7 @@ var _ = Describe("InventoryToV2API", func() {
 		{
 			id:      1,
 			name:    "v2 falls back to stored timestamp",
-			version: model.InventoryVersionV2,
+			version: model2.InventoryVersionV2,
 			raw: model2.Inventory{
 				VcenterId: "vc-id",
 				Vcenter: &model2.InventoryData{
@@ -251,7 +279,7 @@ var _ = Describe("InventoryToV2API", func() {
 		{
 			id:      2,
 			name:    "legacy inventory uses stored timestamp",
-			version: model.InventoryVersionV1,
+			version: model2.InventoryVersionV1,
 			raw: model2.Inventory{
 				VcenterId:      "vc-id",
 				CollectionTime: &collectedAt,
@@ -306,9 +334,11 @@ var _ = Describe("Inventory collection time", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(subset.Inventory.CollectionTime).To(Equal(&want))
 		assessmentID := uuid.New()
+		storedAt := want.Add(12 * time.Hour)
 		main := model.AssessmentInventory{
 			AssessmentID: assessmentID,
 			ID:           uuid.New(),
+			CreatedAt:    storedAt,
 			Name:         "main",
 			Inventory:    raw,
 			IsSubset:     false,
@@ -318,34 +348,24 @@ var _ = Describe("Inventory collection time", func() {
 		group := model.AssessmentInventory{
 			AssessmentID: assessmentID,
 			ID:           uuid.New(),
+			CreatedAt:    storedAt,
 			Name:         "group",
 			Inventory:    raw,
 			IsSubset:     true,
 			Version:      model.InventoryVersionV2,
 		}
-		Expect(err).NotTo(HaveOccurred())
 		createdAt := want.Add(24 * time.Hour)
 		domainAssessment, err := storemappers.AssessmentFromStore(&model.Assessment{
 			CreatedAt:   createdAt,
 			Inventories: []model.AssessmentInventory{main, group},
 		})
 		Expect(err).NotTo(HaveOccurred())
-		assessment := mappers.AssessmentToApi(domainAssessment)
-		Expect(assessment.CreatedAt).To(Equal(createdAt))
-		Expect(assessment.Snapshots).To(HaveLen(1))
-		snapshot := assessment.Snapshots[0]
-		Expect(snapshot.Inventory.CollectionTime).To(Equal(&want))
-		Expect(snapshot.SubsetInventories).NotTo(BeNil())
-		Expect((*snapshot.SubsetInventories)[0].Inventory.CollectionTime).To(Equal(&want))
-		assessment = mappers.AssessmentToApi(model2.Assessment{
-			MainInventory:     model2.AssessmentInventory{Inventory: domain},
-			SubsetInventories: []model2.AssessmentInventory{{Inventory: domain}},
-		})
-		Expect(assessment.Snapshots).To(HaveLen(1))
-		snapshot = assessment.Snapshots[0]
-		Expect(snapshot.Inventory.CollectionTime).To(Equal(&want))
-		Expect(snapshot.SubsetInventories).NotTo(BeNil())
-		Expect((*snapshot.SubsetInventories)[0].Inventory.CollectionTime).To(Equal(&want))
+		assessmentApi := mappers.AssessmentToV2API(&domainAssessment)
+		Expect(assessmentApi.Data.CreatedAt).To(HaveValue(BeTemporally("==", storedAt)))
+		Expect(assessmentApi.Data.CollectionTime).To(Equal(&want))
+		Expect(domainAssessment.SubsetInventories).To(HaveLen(1))
+		groupAPI := mappers.InventoryToV2API(domainAssessment.SubsetInventories[0])
+		Expect(groupAPI.CollectionTime).To(Equal(&want))
 	})
 })
 
