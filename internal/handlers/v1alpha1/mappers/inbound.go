@@ -272,6 +272,8 @@ func EnhancementDataAPIToModel(assessmentID uuid.UUID, data v1alpha1.Enhancement
 		model.VsphereSrmEnabled = data.VsphereCore.SrmEnabled
 		model.VsphereNiocEnabled = data.VsphereCore.NiocEnabled
 		model.VsphereNiocDetails = data.VsphereCore.NiocDetails
+		model.VspherePortMirroringEnabled = data.VsphereCore.PortMirroringEnabled
+		model.VspherePortMirroringDetails = data.VsphereCore.PortMirroringDetails
 	}
 
 	if data.Nsx != nil {

@@ -67,11 +67,13 @@ var _ = Describe("AssessmentEnhancementDataService", func() {
 			Expect(out.VMwareSubLevel).To(Equal(model.StringArray{"vcf", "vsphere"}))
 		}),
 		Entry("vsphere core", model.AssessmentEnhancementData{
-			VsphereVmEncryptionEnabled: util.BoolPtr(true),
-			VsphereVmEncryptionPolicy:  util.ToStrPtr("strict"),
-			VsphereSrmEnabled:          util.BoolPtr(false),
-			VsphereNiocEnabled:         util.BoolPtr(true),
-			VsphereNiocDetails:         util.ToStrPtr("Storage traffic is prioritized."),
+			VsphereVmEncryptionEnabled:  util.BoolPtr(true),
+			VsphereVmEncryptionPolicy:   util.ToStrPtr("strict"),
+			VsphereSrmEnabled:           util.BoolPtr(false),
+			VsphereNiocEnabled:          util.BoolPtr(true),
+			VsphereNiocDetails:          util.ToStrPtr("Storage traffic is prioritized."),
+			VspherePortMirroringEnabled: util.BoolPtr(true),
+			VspherePortMirroringDetails: util.ToStrPtr("Mirror application traffic for security analysis."),
 		}, func(out model.AssessmentEnhancementData) {
 			Expect(*out.VsphereVmEncryptionEnabled).To(BeTrue())
 			Expect(*out.VsphereVmEncryptionPolicy).To(Equal("strict"))
@@ -80,6 +82,10 @@ var _ = Describe("AssessmentEnhancementDataService", func() {
 			Expect(*out.VsphereNiocEnabled).To(BeTrue())
 			Expect(out.VsphereNiocDetails).NotTo(BeNil())
 			Expect(*out.VsphereNiocDetails).To(Equal("Storage traffic is prioritized."))
+			Expect(out.VspherePortMirroringEnabled).NotTo(BeNil())
+			Expect(*out.VspherePortMirroringEnabled).To(BeTrue())
+			Expect(out.VspherePortMirroringDetails).NotTo(BeNil())
+			Expect(*out.VspherePortMirroringDetails).To(Equal("Mirror application traffic for security analysis."))
 		}),
 		Entry("NIOC-only disabled", model.AssessmentEnhancementData{
 			VsphereNiocEnabled: util.BoolPtr(false),
@@ -87,6 +93,13 @@ var _ = Describe("AssessmentEnhancementDataService", func() {
 			Expect(out.VsphereNiocEnabled).NotTo(BeNil())
 			Expect(*out.VsphereNiocEnabled).To(BeFalse())
 			Expect(out.VsphereNiocDetails).To(BeNil())
+		}),
+		Entry("Port Mirroring-only disabled", model.AssessmentEnhancementData{
+			VspherePortMirroringEnabled: util.BoolPtr(false),
+		}, func(out model.AssessmentEnhancementData) {
+			Expect(out.VspherePortMirroringEnabled).NotTo(BeNil())
+			Expect(*out.VspherePortMirroringEnabled).To(BeFalse())
+			Expect(out.VspherePortMirroringDetails).To(BeNil())
 		}),
 		Entry("nsx features", model.AssessmentEnhancementData{
 			NsxFeatures: model.StringArray{"microsegmentation"},
