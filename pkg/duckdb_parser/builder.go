@@ -78,6 +78,7 @@ type queryParams struct {
 	MetadataTable           string
 	StorageTopology         string
 	RDMColumns              bool
+	NetworkTopology         string
 	NetworkColumns          string
 	ClusterFilter           string
 	OSFilter                string
@@ -120,6 +121,7 @@ func (b *QueryBuilder) vmQuery(filters Filters, options Options, metadataTable, 
 		MetadataTable:           metadataTable,
 		StorageTopology:         storageTopology,
 		RDMColumns:              rdmColumns,
+		NetworkTopology:         networkTopologyQuery(),
 		NetworkColumns:          networkColumns,
 		ClusterFilter:           escapeSQLString(filters.Cluster),
 		OSFilter:                escapeSQLString(filters.OS),
@@ -158,6 +160,11 @@ func (b *QueryBuilder) NetworkQuery(filters Filters, options Options) (string, e
 		Offset:        options.Offset,
 	}
 	return b.buildQuery("network_query", mustGetTemplate("network_query"), params)
+}
+
+// NetworkTopologyQuery returns shared interface, port-group and switch relationships.
+func (b *QueryBuilder) NetworkTopologyQuery() (string, error) {
+	return b.buildQuery("network_topology", networkTopologyQuery(), nil)
 }
 
 // HostQuery builds a host query with filters and pagination.
@@ -538,6 +545,10 @@ func buildVMListFilter(vmList []string, tableAlias string) string {
 	}
 
 	return fmt.Sprintf(" AND %s IN (%s)", columnRef, strings.Join(quoted, ", "))
+}
+
+func networkTopologyQuery() string {
+	return mustGetTemplate("network_topology")
 }
 
 func (b *QueryBuilder) buildQuery(name, tmplContent string, params any) (string, error) {
