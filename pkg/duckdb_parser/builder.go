@@ -81,6 +81,7 @@ type queryParams struct {
 	HostStorageSource       bool
 	StorageArrays           bool
 	StorageContainerID      bool
+	GuestDisks              bool
 	MetadataTable           string
 	StorageTopology         string
 	RDMColumns              bool
@@ -112,10 +113,10 @@ var staticStorageTables = storageTableSources{hba: "vhba", scsi: "vhostscsi"}
 
 // VMQuery builds the VM query with filters and pagination.
 func (b *QueryBuilder) VMQuery(filters Filters, options Options) (string, error) {
-	return b.vmQuery(filters, options, "vm_metadata", storageTopologyQuery(staticStorageTables, false), false)
+	return b.vmQuery(filters, options, "vm_metadata", storageTopologyQuery(staticStorageTables, false), false, true)
 }
 
-func (b *QueryBuilder) vmQuery(filters Filters, options Options, metadataTable, storageTopology string, rdmColumns bool) (string, error) {
+func (b *QueryBuilder) vmQuery(filters Filters, options Options, metadataTable, storageTopology string, rdmColumns, guestDisks bool) (string, error) {
 	const maxNetworkNumbers = 8 // RVTools vInfo has Network #1 through Network #8
 	quoted := make([]string, 0, maxNetworkNumbers)
 	for i := 1; i <= maxNetworkNumbers; i++ {
@@ -124,6 +125,7 @@ func (b *QueryBuilder) vmQuery(filters Filters, options Options, metadataTable, 
 	networkColumns := strings.Join(quoted, ", ")
 
 	params := queryParams{
+		GuestDisks:              guestDisks,
 		MetadataTable:           metadataTable,
 		StorageTopology:         storageTopology,
 		RDMColumns:              rdmColumns,

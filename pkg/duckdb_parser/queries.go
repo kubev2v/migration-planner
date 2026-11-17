@@ -24,11 +24,11 @@ func (p *Parser) VMs(ctx context.Context, filters Filters, options Options) ([]m
 	}
 	// One information_schema read resolves both the table sources and the
 	// current/legacy vdisk column profile for this collection.
-	tables, err := storageTables(ctx, p.db)
+	tables, err := p.storageCapabilities(ctx)
 	if err != nil {
 		return nil, err
 	}
-	q, err := p.builder.vmQuery(filters, options, metadataTable, storageTopologyQuery(tables, false), tables.vdiskRDMColumns)
+	q, err := p.builder.vmQuery(filters, options, metadataTable, storageTopologyQuery(tables, false), tables.vdiskRDMColumns, tables.guestDisks)
 	if err != nil {
 		return nil, fmt.Errorf("failed to build vm query: %v", err)
 	}
@@ -696,6 +696,7 @@ func (p *Parser) readVMs(ctx context.Context, query string) ([]models.VM, error)
 			&vm.CoresPerSocket,
 			&vm.MemoryHotAddEnabled,
 			&vm.BalloonedMemory,
+			&vm.GuestDisks,
 			&vm.Disks,
 			&vm.NICs,
 			&vm.Networks,
