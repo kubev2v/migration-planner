@@ -3,6 +3,8 @@ package models
 import (
 	"reflect"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestBackingDeviceIDsScan(t *testing.T) {
@@ -79,3 +81,36 @@ func TestDisksScanStoresDatastoreBackingDeviceIDs(t *testing.T) {
 		t.Errorf("DatastoreBackingDeviceIDs = %#v, want %#v", disks[0].DatastoreBackingDeviceIDs, want)
 	}
 }
+
+func TestGuestDisksScan(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value any
+		want  GuestDisks
+		fail  bool
+	}{
+		{name: "nil", want: GuestDisks{}},
+		{name: "empty", value: []any{}, want: GuestDisks{}},
+		{name: "malformed entries", value: []any{nil, "bad", map[string]any{}}, want: GuestDisks{}},
+		{name: "wrong container", value: "bad", fail: true},
+		{name: "partial", value: []any{map[string]any{"DiskPath": "/", "FreeSpace": int64(0)}},
+			want: GuestDisks{{DiskPath: "/", FreeSpace: guestInt64(0)}}},
+		{name: "derived", value: []any{map[string]any{"DiskPath": "/data", "FilesystemType": "ext4", "Capacity": int64(100), "FreeSpace": int64(40)}},
+			want: GuestDisks{{DiskPath: "/data", FilesystemType: "ext4", Capacity: guestInt64(100), FreeSpace: guestInt64(40), UsedSpace: guestInt64(60)}}},
+		{name: "clamped", value: []any{map[string]any{"DiskPath": "/", "Capacity": int64(1), "FreeSpace": int64(40)}},
+			want: GuestDisks{{DiskPath: "/", Capacity: guestInt64(1), FreeSpace: guestInt64(40), UsedSpace: guestInt64(0)}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			disks := GuestDisks{{DiskPath: "stale"}}
+			err := disks.Scan(tc.value)
+			if tc.fail {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.want, disks)
+		})
+	}
+}
+
+func guestInt64(v int64) *int64 { return &v }

@@ -17,6 +17,15 @@ Template Parameters:
 WITH {{.StorageTopology}},
 {{.NetworkTopology}},
 {{template "datastore_backing_info" .}},
+{{if .GuestDisks}}
+guest_disks AS (
+ SELECT "VM ID", LIST({
+  'DiskPath': "Disk Path", 'FilesystemType': "Filesystem Type",
+  'Capacity': "Capacity MiB", 'FreeSpace': "Free MiB"
+ } ORDER BY "Disk Path", rowid) AS guest_disks
+ FROM vpartition WHERE NULLIF(TRIM("Disk Path"), '') IS NOT NULL GROUP BY "VM ID"
+),
+{{end}}
 disks AS (
     SELECT
         dk."VM ID",
@@ -138,6 +147,7 @@ SELECT
     COALESCE(c."Cores p/s", 0) AS "CoresPerSocket",
     COALESCE(m."Hot Add", false) AS "MemoryHotAddEnabled",
     COALESCE(m."Ballooned", 0) AS "BalloonedMemory",
+    {{if .GuestDisks}}COALESCE(g.guest_disks, []){{else}}[]{{end}} AS "GuestDisks",
     COALESCE(d.disks, []) AS "Disks",
     COALESCE(n.nics, []) AS "NICs",
     LIST_FILTER(
@@ -161,6 +171,7 @@ LEFT JOIN (
 ) metadata ON metadata.vm_id = i."VM ID"
 LEFT JOIN vcpu c ON i."VM ID" = c."VM ID"
 LEFT JOIN vmemory m ON i."VM ID" = m."VM ID"
+{{if .GuestDisks}}LEFT JOIN guest_disks g ON i."VM ID" = g."VM ID"{{end}}
 LEFT JOIN disks d ON i."VM ID" = d."VM ID"
 LEFT JOIN nics n ON i."VM ID" = n."VM ID"
 LEFT JOIN concerns_agg con ON i."VM ID" = con."VM_ID"

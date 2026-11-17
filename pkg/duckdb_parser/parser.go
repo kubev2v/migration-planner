@@ -17,11 +17,13 @@ type Validator interface {
 
 // Parser provides methods for parsing and querying VMware inventory data.
 type Parser struct {
-	db              store.QueryInterceptor
-	builder         *QueryBuilder
-	validator       Validator
-	storageSchemaMu sync.Mutex
-	storageSchema   *inventoryStorageSchema
+	db               store.QueryInterceptor
+	builder          *QueryBuilder
+	validator        Validator
+	storageSchemaMu  sync.Mutex
+	storageSchema    *inventoryStorageSchema
+	storageSourcesMu sync.Mutex
+	storageSources   *storageTableSources
 }
 
 // New creates a new Parser with optional validator.
@@ -46,6 +48,10 @@ func (p *Parser) Init() error {
 		hostMultipath:    true,
 	}
 	p.storageSchemaMu.Unlock()
+
+	p.storageSourcesMu.Lock()
+	p.storageSources = nil
+	p.storageSourcesMu.Unlock()
 	return nil
 }
 
@@ -128,4 +134,23 @@ func (p *Parser) inventoryStorageSchema(ctx context.Context) (inventoryStorageSc
 	}
 	p.storageSchema = &schema
 	return schema, nil
+}
+
+// storageCapabilities resolves the storage table sources once per Parser;
+// read-only legacy collections cannot run Init, so their projection is
+// discovered on first read and reused. Lookup errors are never cached.
+func (p *Parser) storageCapabilities(ctx context.Context) (storageTableSources, error) {
+	p.storageSourcesMu.Lock()
+	defer p.storageSourcesMu.Unlock()
+
+	if p.storageSources != nil {
+		return *p.storageSources, nil
+	}
+
+	tables, err := storageTables(ctx, p.db)
+	if err != nil {
+		return storageTableSources{}, err
+	}
+	p.storageSources = &tables
+	return tables, nil
 }

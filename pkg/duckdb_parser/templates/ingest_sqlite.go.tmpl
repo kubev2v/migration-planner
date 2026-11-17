@@ -648,6 +648,14 @@ CROSS JOIN (SELECT InstanceUuid FROM src.About LIMIT 1) about
 -- Skip forklift synthetic ComputeResource placeholders (standalone hosts, not real clusters)
 WHERE c.Variant != 'ComputeResource';
 
+
+INSERT INTO vpartition ("VM ID", "Disk Path", "Filesystem Type", "Capacity MiB", "Free MiB")
+SELECT v.ID, guest.diskPath, NULLIF(TRIM(guest.filesystemType), ''),
+    guest.capacity // 1048576, guest.freeSpace // 1048576
+FROM src.VM v,
+LATERAL unnest(TRY(from_json(v.GuestDisks, '[{"diskPath":"VARCHAR","capacity":"BIGINT","freeSpace":"BIGINT","filesystemType":"VARCHAR"}]'))) AS t(guest)
+WHERE NULLIF(TRIM(guest.diskPath), '') IS NOT NULL AND v.ID IN (SELECT "VM ID" FROM vinfo);
+
 DETACH src;
 
 -- Populate Network # columns in vinfo from vnetwork table

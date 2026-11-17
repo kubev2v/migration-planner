@@ -35,6 +35,7 @@ func storageTopology(ctx context.Context, db store.QueryInterceptor, vmOnly bool
 }
 
 type storageTableSources struct {
+	guestDisks bool
 	hostSource string
 	hba        string
 	scsi       string
@@ -47,7 +48,7 @@ type storageTableSources struct {
 func storageTables(ctx context.Context, db store.QueryInterceptor) (storageTableSources, error) {
 	rows, err := db.QueryContext(ctx, `SELECT table_name, column_name FROM information_schema.columns
 WHERE table_catalog = current_database() AND table_schema = 'main'
-    AND table_name IN ('vhost', 'vhba', 'vhostscsi', 'vdisk')`)
+    AND table_name IN ('vhost', 'vhba', 'vhostscsi', 'vdisk', 'vpartition')`)
 	if err != nil {
 		return storageTableSources{}, fmt.Errorf("reading storage topology columns: %w", err)
 	}
@@ -71,6 +72,7 @@ WHERE table_catalog = current_database() AND table_schema = 'main'
 	tables := storageTableSources{
 		hostSource:      "NULL::VARCHAR",
 		vdiskRDMColumns: columns["vdisk"]["RDM Device Name"],
+		guestDisks:      len(columns["vpartition"]) > 0,
 	}
 	if columns["vhost"]["VI SDK UUID"] {
 		tables.hostSource = `h."VI SDK UUID"`
@@ -298,7 +300,7 @@ type hostStorageFacts struct {
 // Configuration status is transient and does not distinguish host owners.
 // Independently aggregate adapters and LUNs to avoid a Cartesian join.
 func (p *Parser) hostStorage(ctx context.Context) (map[string]hostStorageFacts, error) {
-	tables, err := storageTables(ctx, p.db)
+	tables, err := p.storageCapabilities(ctx)
 	if err != nil {
 		return nil, err
 	}
