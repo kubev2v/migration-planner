@@ -524,31 +524,21 @@ func (p *Parser) buildInfraData(
 		zap.S().Named("duckdb_parser").Warnf("Failed to get datastores: %v", err)
 	}
 
-	// Get networks
 	networkModels, err := p.Networks(ctx, filters, Options{})
 	if err != nil {
 		zap.S().Named("duckdb_parser").Warnf("Failed to get networks: %v", err)
-	}
-
-	// Get VM count by network for enrichment
-	vmCountByNetwork, err := p.VMCountByNetwork(ctx, filters)
-	if err == nil && networkModels != nil {
-		networks := make([]inventory.Network, 0, len(vmCountByNetwork))
+	} else if networkModels != nil {
+		networks := make([]inventory.Network, 0, len(networkModels))
 		for _, n := range networkModels {
-			// Only include networks that have VMs in the filtered set
-			if count, ok := vmCountByNetwork[n.Name]; ok {
-				networks = append(networks, inventory.Network{
-					Name:     n.Name,
-					Type:     n.Type,
-					Dvswitch: n.Dvswitch,
-					VlanId:   n.VlanId,
-					VmsCount: count,
-				})
-			}
+			networks = append(networks, inventory.Network{
+				Name:     n.Name,
+				Type:     n.Type,
+				Dvswitch: n.Dvswitch,
+				VlanId:   n.VlanId,
+				VmsCount: n.VmsCount,
+			})
 		}
 		infraData.Networks = networks
-	} else {
-		zap.S().Named("duckdb_parser").Warnf("Failed to get VM count by network: %v", err)
 	}
 
 	// Get datacenter count and clusters per datacenter
