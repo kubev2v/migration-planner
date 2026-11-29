@@ -280,10 +280,13 @@ func infraFromDuckDB(i *inventory.InfraData) svcmodel.Infra {
 					devices := append([]string(nil), l.AdapterDevices...)
 					lun.AdapterDevices = &devices
 				}
+				lun.Multipath = multipathFromDuckDB(l.Multipath)
 				luns = append(luns, lun)
 			}
 			host.StorageLuns = &luns
 		}
+		host.VcenterId = optionalStorageString(h.SourceID)
+		host.NvmeTopology = nvmeTopologyFromDuckDB(h.NvmeTopology)
 		hosts = append(hosts, host)
 	}
 
@@ -391,6 +394,105 @@ func infraFromDuckDB(i *inventory.InfraData) svcmodel.Infra {
 	}
 
 	return infra
+}
+
+func multipathFromDuckDB(m *inventory.HostStorageMultipath) *svcmodel.HostStorageMultipath {
+	if m == nil {
+		return nil
+	}
+
+	result := &svcmodel.HostStorageMultipath{
+		LogicalUnitId:          optionalStorageString(m.LogicalUnitID),
+		LogicalUnitKey:         optionalStorageString(m.LogicalUnitKey),
+		Policy:                 optionalStorageString(m.Policy),
+		PreferredPath:          optionalStorageString(m.PreferredPath),
+		StorageArrayTypePolicy: optionalStorageString(m.StorageArrayTypePolicy),
+		PathSource:             optionalStorageString(m.PathSource),
+	}
+	if m.Paths == nil {
+		return result
+	}
+
+	paths := make([]svcmodel.HostStoragePath, 0, len(m.Paths))
+	for _, p := range m.Paths {
+		path := svcmodel.HostStoragePath{
+			Key:           optionalStorageString(p.Key),
+			Name:          optionalStorageString(p.Name),
+			LunRef:        optionalStorageString(p.LUNRef),
+			AdapterKey:    optionalStorageString(p.AdapterKey),
+			AdapterDevice: optionalStorageString(p.AdapterDevice),
+			State:         optionalStorageString(p.State),
+			SystemState:   optionalStorageString(p.SystemState),
+			LegacyState:   optionalStorageString(p.LegacyState),
+			IsWorkingPath: p.IsWorkingPath,
+		}
+		if p.Slot > 0 {
+			path.Slot = &p.Slot
+		}
+		target := p.TargetTransport
+		if target != nil {
+			// The published inventory is also uploaded to Planner. IP addresses,
+			// initiator/target names and MACs stay in the collection database.
+			path.TargetTransport = &svcmodel.HostStorageTarget{
+				Type:     optionalStorageString(target.Type),
+				Protocol: optionalStorageString(target.Protocol),
+				NodeWwn:  optionalStorageString(target.NodeWWN),
+				PortWwn:  optionalStorageString(target.PortWWN),
+				VlanId:   target.VLANID,
+			}
+		}
+		paths = append(paths, path)
+	}
+	count := len(paths)
+	result.Paths = &paths
+	result.ReportedPathCount = &count
+	return result
+}
+
+func nvmeTopologyFromDuckDB(interfaces []inventory.HostNvmeInterface) *[]svcmodel.HostNvmeInterface {
+	if len(interfaces) == 0 {
+		return nil
+	}
+
+	result := make([]svcmodel.HostNvmeInterface, 0, len(interfaces))
+	for _, iface := range interfaces {
+		mapped := svcmodel.HostNvmeInterface{
+			Key:        optionalStorageString(iface.Key),
+			AdapterKey: optionalStorageString(iface.AdapterKey),
+		}
+		if iface.ConnectedControllers != nil {
+			controllers := make([]svcmodel.HostNvmeController, 0, len(iface.ConnectedControllers))
+			for _, c := range iface.ConnectedControllers {
+				controller := svcmodel.HostNvmeController{
+					Key:              optionalStorageString(c.Key),
+					Name:             optionalStorageString(c.Name),
+					AdapterKey:       optionalStorageString(c.AdapterKey),
+					ControllerNumber: &c.ControllerNumber,
+					TransportType:    optionalStorageString(c.TransportType),
+					VendorId:         optionalStorageString(c.VendorID),
+					Model:            optionalStorageString(c.Model),
+					FirmwareVersion:  optionalStorageString(c.FirmwareVersion),
+				}
+				if c.Namespaces != nil {
+					namespaces := make([]svcmodel.HostNvmeNamespace, 0, len(c.Namespaces))
+					for _, n := range c.Namespaces {
+						namespaces = append(namespaces, svcmodel.HostNvmeNamespace{
+							Key:              optionalStorageString(n.Key),
+							Name:             optionalStorageString(n.Name),
+							Id:               &n.ID,
+							BlockSize:        &n.BlockSize,
+							CapacityInBlocks: &n.CapacityInBlocks,
+						})
+					}
+					controller.Namespaces = &namespaces
+				}
+				controllers = append(controllers, controller)
+			}
+			mapped.ConnectedControllers = &controllers
+		}
+		result = append(result, mapped)
+	}
+	return &result
 }
 
 // anonymizeNFSDatastore redacts NFS datastore identifiers that carry a server

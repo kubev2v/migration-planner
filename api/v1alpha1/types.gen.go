@@ -882,12 +882,15 @@ type Host struct {
 	// Datacenter Source datacenter name, when available.
 	Datacenter *string `json:"datacenter,omitempty"`
 
-	// Id Unique identifier for this host
+	// Id Source host identifier within the vCenter.
 	Id *string `json:"id,omitempty"`
 
 	// MemoryMB Host memory in MB
 	MemoryMB *int64 `json:"memoryMB"`
 	Model    string `json:"model"`
+
+	// NvmeTopology Source-reported NVMe interfaces, controllers, and namespaces on this host.
+	NvmeTopology *[]HostNvmeInterface `json:"nvmeTopology,omitempty"`
 
 	// SerialNumber Source-reported host hardware serial or service tag, when available.
 	SerialNumber *string `json:"serialNumber,omitempty"`
@@ -895,15 +898,52 @@ type Host struct {
 	// StorageAdapters Available host storage adapters. Omitted when no records are available; this does not imply a complete empty inventory.
 	StorageAdapters *[]HostStorageAdapter `json:"storageAdapters,omitempty"`
 
-	// StorageLuns Available host-visible LUNs and adapter associations, without per-path state or VM disk placement.
+	// StorageLuns Host-visible LUNs, adapter associations, and available host multipath records.
 	StorageLuns *[]HostStorageLun `json:"storageLuns,omitempty"`
 
 	// StorageVmotionSupported Whether Storage vMotion is supported on this host (HostSystem.capability.storageVMotionSupported)
-	StorageVmotionSupported *bool  `json:"storageVmotionSupported,omitempty"`
-	Vendor                  string `json:"vendor"`
+	StorageVmotionSupported *bool `json:"storageVmotionSupported,omitempty"`
+
+	// VcenterId Source vCenter identifier when available. Use it with the host ID in aggregated inventory.
+	VcenterId *string `json:"vcenterId,omitempty"`
+	Vendor    string  `json:"vendor"`
 
 	// VmotionSupported Whether vMotion is supported on this host (HostSystem.capability.vmotionSupported)
 	VmotionSupported *bool `json:"vmotionSupported,omitempty"`
+}
+
+// HostNvmeController defines model for HostNvmeController.
+type HostNvmeController struct {
+	AdapterKey       *string              `json:"adapterKey,omitempty"`
+	ControllerNumber *int32               `json:"controllerNumber,omitempty"`
+	FirmwareVersion  *string              `json:"firmwareVersion,omitempty"`
+	Key              *string              `json:"key,omitempty"`
+	Model            *string              `json:"model,omitempty"`
+	Name             *string              `json:"name,omitempty"`
+	Namespaces       *[]HostNvmeNamespace `json:"namespaces,omitempty"`
+
+	// TransportType Source transport, including fibreChannel, tcp, and rdma.
+	TransportType *string `json:"transportType,omitempty"`
+	VendorId      *string `json:"vendorId,omitempty"`
+}
+
+// HostNvmeInterface defines model for HostNvmeInterface.
+type HostNvmeInterface struct {
+	AdapterKey           *string               `json:"adapterKey,omitempty"`
+	ConnectedControllers *[]HostNvmeController `json:"connectedControllers,omitempty"`
+	Key                  *string               `json:"key,omitempty"`
+}
+
+// HostNvmeNamespace defines model for HostNvmeNamespace.
+type HostNvmeNamespace struct {
+	// BlockSize Block size in bytes.
+	BlockSize        *int32 `json:"blockSize,omitempty"`
+	CapacityInBlocks *int64 `json:"capacityInBlocks,omitempty"`
+
+	// Id Source namespace ID within this controller.
+	Id   *int32  `json:"id,omitempty"`
+	Key  *string `json:"key,omitempty"`
+	Name *string `json:"name,omitempty"`
 }
 
 // HostStorageAdapter Source-provided adapter facts. Missing or conflicting values are omitted.
@@ -950,8 +990,70 @@ type HostStorageLun struct {
 	// Model LUN model.
 	Model *string `json:"model,omitempty"`
 
+	// Multipath Source-reported policy and path inventory for a LUN on one host.
+	Multipath *HostStorageMultipath `json:"multipath,omitempty"`
+
 	// Vendor LUN vendor.
 	Vendor *string `json:"vendor,omitempty"`
+}
+
+// HostStorageMultipath Source-reported policy and path inventory for a LUN on one host.
+type HostStorageMultipath struct {
+	// LogicalUnitId Source multipath policy identifier.
+	LogicalUnitId *string `json:"logicalUnitId,omitempty"`
+
+	// LogicalUnitKey Source multipath logical-unit key.
+	LogicalUnitKey *string `json:"logicalUnitKey,omitempty"`
+
+	// PathSource Source of the reported path records, such as vsphereMultipathInfo or rvtoolsSlots.
+	PathSource *string `json:"pathSource,omitempty"`
+
+	// Paths Explicit source paths. An absent list means paths are unavailable. An empty list represents a reported empty observation.
+	Paths         *[]HostStoragePath `json:"paths,omitempty"`
+	Policy        *string            `json:"policy,omitempty"`
+	PreferredPath *string            `json:"preferredPath,omitempty"`
+
+	// ReportedPathCount Count of distinct reported paths, including non-working paths. Omitted when unavailable. RVTools counts cover the populated export slots.
+	ReportedPathCount      *int    `json:"reportedPathCount,omitempty"`
+	StorageArrayTypePolicy *string `json:"storageArrayTypePolicy,omitempty"`
+}
+
+// HostStoragePath A source-reported path scoped to the owning host and LUN.
+type HostStoragePath struct {
+	AdapterDevice *string `json:"adapterDevice,omitempty"`
+	AdapterKey    *string `json:"adapterKey,omitempty"`
+
+	// IsWorkingPath Source-reported working-path status. Omitted when unavailable.
+	IsWorkingPath *bool   `json:"isWorkingPath,omitempty"`
+	Key           *string `json:"key,omitempty"`
+
+	// LegacyState Source-reported legacy path state.
+	LegacyState *string `json:"legacyState,omitempty"`
+
+	// LunRef Source LUN reference carried by this path.
+	LunRef *string `json:"lunRef,omitempty"`
+	Name   *string `json:"name,omitempty"`
+
+	// Slot One-based source slot when a workbook reports the path.
+	Slot *int `json:"slot,omitempty"`
+
+	// State Normalized active, standby, disabled, dead, or unknown state.
+	State *string `json:"state,omitempty"`
+
+	// SystemState Source-reported system state.
+	SystemState *string `json:"systemState,omitempty"`
+
+	// TargetTransport Source-reported target transport and publishable endpoint identifiers.
+	TargetTransport *HostStorageTarget `json:"targetTransport,omitempty"`
+}
+
+// HostStorageTarget Source-reported target transport and publishable endpoint identifiers.
+type HostStorageTarget struct {
+	NodeWwn  *string `json:"nodeWwn,omitempty"`
+	PortWwn  *string `json:"portWwn,omitempty"`
+	Protocol *string `json:"protocol,omitempty"`
+	Type     *string `json:"type,omitempty"`
+	VlanId   *int32  `json:"vlanId,omitempty"`
 }
 
 // Identity defines model for Identity.

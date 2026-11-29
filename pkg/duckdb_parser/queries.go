@@ -50,7 +50,7 @@ func (p *Parser) VMCount(ctx context.Context, filters Filters) (int, error) {
 
 // Datastores returns datastores with optional filters and pagination.
 func (p *Parser) Datastores(ctx context.Context, filters Filters, options Options) ([]models.Datastore, error) {
-	columns, err := p.datastoreStorageColumns(ctx)
+	schema, err := p.inventoryStorageSchema(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +59,7 @@ func (p *Parser) Datastores(ctx context.Context, filters Filters, options Option
 	if err != nil {
 		return nil, err
 	}
-	q, err := p.builder.datastoreQuery(filters, options, topology, columns)
+	q, err := p.builder.datastoreQuery(filters, options, topology, schema.datastoreColumns)
 	if err != nil {
 		return nil, fmt.Errorf("building datastore query: %w", err)
 	}
@@ -94,7 +94,11 @@ func (p *Parser) hosts(
 	ctx context.Context, filters Filters, options Options,
 	loadStorage func() (map[string]hostStorageFacts, error),
 ) ([]models.Host, error) {
-	q, err := p.builder.HostQuery(filters, options)
+	schema, err := p.inventoryStorageSchema(ctx)
+	if err != nil {
+		return nil, err
+	}
+	q, err := p.builder.hostQuery(filters, options, schema.hostSource)
 	if err != nil {
 		return nil, fmt.Errorf("building host query: %w", err)
 	}
@@ -111,8 +115,10 @@ func (p *Parser) hosts(
 	}
 	for i := range results {
 		facts := storage[strings.TrimSpace(results[i].Id)]
+		scoped := facts.bySource[results[i].StorageSource]
 		results[i].StorageAdapters = facts.adapters
-		results[i].StorageLuns = facts.luns
+		results[i].StorageLuns = mergeHostStorageLuns(facts.luns, scoped.luns)
+		results[i].NvmeTopology = scoped.nvmeTopology
 	}
 	return results, nil
 }

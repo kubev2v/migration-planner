@@ -440,6 +440,8 @@ var _ = Describe("Inventory host details and storage metadata", func() {
 		}
 	},
 		Entry("all fields and orphan LUNs", `{"id":"host1","datacenter":"dc-1","cluster":"cluster-1","vendor":"host vendor","model":"host model","cpuModel":"Xeon Gold","serialNumber":"SN-1","storageAdapters":[{"device":"vmhba1","key":"hba1","type":"FC","protocol":"FibreChannel","model":"adapter model","driver":"driver","nodeWwn":"000123","portWwn":"000456"}],"storageLuns":[{"canonicalName":"naa.001","key":"lun1","lunUuid":"000uuid","vendor":"LUN vendor","model":"LUN model","adapterDevices":["vmhba1","vmhba2"]},{"canonicalName":"naa.orphan"}]}`),
+		Entry("reported path count without path details", `{"id":"host1","storageLuns":[{"key":"lun1","multipath":{"reportedPathCount":4}}]}`),
+		Entry("explicit zero path count without path details", `{"id":"host1","storageLuns":[{"key":"lun1","multipath":{"reportedPathCount":0}}]}`),
 		Entry("historical inventory without storage", `{"id":"host1","vendor":"vendor","model":"model"}`),
 	)
 })
@@ -459,3 +461,29 @@ var _ = DescribeTable("Inventory OS MTV status preserves through the service mod
 	Entry("green", util.Ptr(api.Green)),
 	Entry("blue", util.Ptr(api.Blue)),
 )
+
+var _ = Describe("Host multipath inventory persistence", func() {
+	It("round-trips scoped paths and NVMe controllers through assessment inventory", func() {
+		const input = `{"vcenter_id":"vc-1","vcenter":{"infra":{"hosts":[{
+			"id":"host-1","vcenterId":"vc-1","vendor":"","model":"",
+			"storageLuns":[{"key":"scsi-1","multipath":{"logicalUnitKey":"lu-1","reportedPathCount":99,"paths":[
+				{"key":"path-1","adapterKey":"hba-1","state":"active","isWorkingPath":false},
+				{"key":"path-2","adapterKey":"hba-1","state":"standby"}
+			]}}],
+			"nvmeTopology":[{"key":"interface-1","connectedControllers":[{"key":"controller-1","transportType":"tcp","namespaces":[{"id":1}]}]}]
+		}]}}}`
+		var received api.Inventory
+		Expect(json.Unmarshal([]byte(input), &received)).To(Succeed())
+
+		persisted, err := json.Marshal(mappers.InventoryFromAPI(received))
+		Expect(err).NotTo(HaveOccurred())
+		var restored model2.Inventory
+		Expect(json.Unmarshal(persisted, &restored)).To(Succeed())
+		result, err := json.Marshal(mappers.InventoryToAPI(restored))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(result)).To(ContainSubstring(`"vcenterId":"vc-1"`))
+		Expect(string(result)).To(ContainSubstring(`"reportedPathCount":2`))
+		Expect(string(result)).To(ContainSubstring(`"isWorkingPath":false`))
+		Expect(string(result)).To(ContainSubstring(`"transportType":"tcp"`))
+	})
+})

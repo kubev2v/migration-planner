@@ -49,6 +49,8 @@ type Host struct {
 	StorageVMotionSupported *bool                          `db:"storageVmotionSupported" json:"storageVmotionSupported"`
 	StorageAdapters         []inventory.HostStorageAdapter `db:"-" json:"storageAdapters,omitempty"`
 	StorageLuns             []inventory.HostStorageLun     `db:"-" json:"storageLuns,omitempty"`
+	NvmeTopology            []inventory.HostNvmeInterface  `db:"-" json:"nvmeTopology,omitempty"`
+	StorageSource           string                         `db:"storageSource" json:"-"`
 }
 
 // Network represents a VMware network.

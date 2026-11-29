@@ -41,8 +41,9 @@ func NewBuilder() *QueryBuilder {
 }
 
 type ingestParams struct {
-	FilePath    string
-	HasMetadata bool
+	FilePath       string
+	HasMetadata    bool
+	MultipathSlots [8]int
 }
 
 // CreateSchemaQuery returns queries to create all RVTools tables with proper schema.
@@ -57,7 +58,11 @@ func (b *QueryBuilder) CleanupQuery() (string, error) {
 
 // IngestRvtoolsQuery returns a query that inserts data from an RVTools Excel file into schema tables.
 func (b *QueryBuilder) IngestRvtoolsQuery(filePath string, hasMetadata bool) (string, error) {
-	params := ingestParams{FilePath: filePath, HasMetadata: hasMetadata}
+	params := ingestParams{
+		FilePath:       filePath,
+		HasMetadata:    hasMetadata,
+		MultipathSlots: [8]int{1, 2, 3, 4, 5, 6, 7, 8},
+	}
 	return b.buildQuery("ingest_rvtools", mustGetTemplate("ingest_rvtools"), params)
 }
 
@@ -73,6 +78,7 @@ func (b *QueryBuilder) IngestSqliteQuery(filePath string) (string, error) {
 
 // queryParams holds all template parameters for queries.
 type queryParams struct {
+	HostStorageSource       bool
 	StorageArrays           bool
 	StorageContainerID      bool
 	MetadataTable           string
@@ -169,10 +175,15 @@ func (b *QueryBuilder) NetworkTopologyQuery() (string, error) {
 
 // HostQuery builds a host query with filters and pagination.
 func (b *QueryBuilder) HostQuery(filters Filters, options Options) (string, error) {
+	return b.hostQuery(filters, options, false)
+}
+
+func (b *QueryBuilder) hostQuery(filters Filters, options Options, storageSource bool) (string, error) {
 	params := queryParams{
-		ClusterFilter: escapeSQLString(filters.Cluster),
-		Limit:         options.Limit,
-		Offset:        options.Offset,
+		HostStorageSource: storageSource,
+		ClusterFilter:     escapeSQLString(filters.Cluster),
+		Limit:             options.Limit,
+		Offset:            options.Offset,
 	}
 	return b.buildQuery("host_query", mustGetTemplate("host_query"), params)
 }

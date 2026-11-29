@@ -333,6 +333,173 @@ FULL OUTER JOIN host_topology_luns topology
     ON disk.host_id = topology.host_id AND disk.scsi_disk_key = topology.scsi_disk_key
 LEFT JOIN vhba hba ON hba."Host ID" = topology.host_id AND hba."HBA Key" = topology.hba_key;
 
+-- Decode optional fields from the upstream row so historical SQLite inventories still ingest.
+CREATE OR REPLACE TEMP TABLE sqlite_storage_source AS
+SELECT MIN(source_id) AS source_id
+FROM (SELECT NULLIF(NULLIF(LOWER(TRIM(InstanceUuid)), ''), 'vm') AS source_id FROM src.About)
+HAVING COUNT(DISTINCT source_id) = 1;
+
+CREATE OR REPLACE TEMP TABLE sqlite_storage_hosts AS
+SELECT source.source_id, TRIM(host.ID) AS host_id,
+       TRY_CAST(to_json(host)->>'HostMultipathInfo' AS JSON) AS multipath,
+       TRY_CAST(to_json(host)->>'HostNvmeTopology' AS JSON) AS nvme,
+       TRY_CAST(to_json(host)->>'HostScsiDisks' AS JSON) AS disks,
+       TRY_CAST(to_json(host)->>'HbaDiskInfo' AS JSON) AS adapters
+FROM src.Host host CROSS JOIN sqlite_storage_source source
+WHERE NULLIF(TRIM(host.ID), '') IS NOT NULL;
+
+CREATE OR REPLACE TEMP TABLE sqlite_storage_luns AS
+WITH logical_units AS (
+    SELECT host.source_id, host.host_id,
+           NULLIF(TRIM(unit.value->>'key'), '') AS logical_key,
+           NULLIF(TRIM(unit.value->>'id'), '') AS logical_id,
+           NULLIF(TRIM(unit.value->>'lun'), '') AS scsi_key,
+           NULLIF(TRIM(unit.value->>'policy'), '') AS policy,
+           NULLIF(TRIM(unit.value->>'preferredPath'), '') AS preferred_path,
+           NULLIF(TRIM(unit.value->>'storageArrayTypePolicy'), '') AS array_policy,
+           TRY_CAST((unit.value->'paths') AS JSON[]) AS paths
+    FROM sqlite_storage_hosts host
+    CROSS JOIN UNNEST(TRY_CAST(host.multipath AS JSON[])) AS unit(value)
+)
+SELECT *, COALESCE('scsi:' || scsi_key, 'key:' || logical_key, 'id:' || logical_id) AS lun_id
+FROM logical_units
+WHERE COALESCE(scsi_key, logical_key, logical_id) IS NOT NULL;
+
+CREATE OR REPLACE TEMP TABLE sqlite_storage_paths AS
+WITH observations AS (
+    SELECT lun.source_id, lun.host_id, lun.lun_id,
+           lun.logical_key, lun.scsi_key,
+           NULLIF(TRIM(path.value->>'key'), '') AS path_key,
+           NULLIF(TRIM(path.value->>'name'), '') AS path_name,
+           NULLIF(TRIM(path.value->>'lun'), '') AS lun_ref,
+           NULLIF(TRIM(path.value->>'adapter'), '') AS adapter_key,
+           NULLIF(TRIM(path.value->>'state'), '') AS system_state,
+           NULLIF(TRIM(path.value->>'pathState'), '') AS legacy_state,
+           TRY_CAST(path.value->>'isWorkingPath' AS BOOLEAN) AS working,
+           CASE WHEN json_type(path.value->'transport') = 'OBJECT'
+                THEN CAST(path.value->'transport' AS VARCHAR) END AS target
+    FROM sqlite_storage_luns lun
+    CROSS JOIN UNNEST(lun.paths) AS path(value)
+),
+identified AS (
+    SELECT *,
+           COUNT(DISTINCT path_key) OVER name_matches AS key_count,
+           MIN(path_key) OVER name_matches AS matching_key
+    FROM observations
+    WHERE (path_key IS NOT NULL OR path_name IS NOT NULL)
+      AND (lun_ref IS NULL OR COALESCE(logical_key, scsi_key) IS NULL
+           OR lun_ref = logical_key OR lun_ref = scsi_key)
+    WINDOW name_matches AS (PARTITION BY source_id, host_id, lun_id, path_name)
+),
+unique_paths AS (
+    SELECT source_id, host_id, lun_id, path_id,
+           CASE WHEN COUNT(DISTINCT path_key) = 1 THEN MIN(path_key) END AS path_key,
+           CASE WHEN COUNT(DISTINCT path_name) = 1 THEN MIN(path_name) END AS path_name,
+           CASE WHEN COUNT(DISTINCT lun_ref) = 1 THEN MIN(lun_ref) END AS lun_ref,
+           CASE WHEN COUNT(DISTINCT adapter_key) = 1 THEN MIN(adapter_key) END AS adapter_key,
+           CASE WHEN COUNT(DISTINCT system_state) = 1 THEN MIN(system_state) END AS system_state,
+           CASE WHEN COUNT(DISTINCT legacy_state) = 1 THEN MIN(legacy_state) END AS legacy_state,
+           CASE WHEN COUNT(DISTINCT working) = 1 THEN BOOL_OR(working) END AS working,
+           CASE WHEN COUNT(DISTINCT target) = 1 THEN MIN(target) END AS target,
+           CASE
+               WHEN COUNT(DISTINCT LOWER(system_state)) = 1 THEN MIN(LOWER(system_state))
+               WHEN COUNT(system_state) = 0 AND COUNT(DISTINCT LOWER(legacy_state)) = 1 THEN MIN(LOWER(legacy_state))
+           END AS state
+    FROM (
+        SELECT *, COALESCE('key:' || path_key, 'key:' || matching_key, 'name:' || path_name) AS path_id
+        FROM identified
+        WHERE path_key IS NOT NULL OR key_count <= 1
+    )
+    GROUP BY source_id, host_id, lun_id, path_id
+),
+adapters AS (
+    SELECT host.source_id, host.host_id, TRIM(adapter.value->>'key') AS adapter_key,
+           MIN(NULLIF(TRIM(adapter.value->>'hbaDevice'), '')) AS device
+    FROM sqlite_storage_hosts host
+    CROSS JOIN UNNEST(TRY_CAST(host.adapters AS JSON[])) AS adapter(value)
+    GROUP BY host.source_id, host.host_id, adapter_key
+    HAVING COUNT(DISTINCT NULLIF(TRIM(adapter.value->>'hbaDevice'), '')) = 1
+)
+SELECT path.*, adapters.device
+FROM unique_paths path
+LEFT JOIN adapters USING (source_id, host_id, adapter_key);
+
+BEGIN TRANSACTION;
+DELETE FROM vhostpath WHERE "VI SDK UUID" IN (SELECT source_id FROM sqlite_storage_source);
+DELETE FROM vhostmultipath WHERE "VI SDK UUID" IN (SELECT source_id FROM sqlite_storage_source);
+DELETE FROM vhostnvme WHERE "VI SDK UUID" IN (SELECT source_id FROM sqlite_storage_source);
+
+INSERT INTO vhostmultipath (
+    "VI SDK UUID", "Host ID", "LUN ID", "SCSI Disk Key", "Canonical Name", "LUN UUID",
+    "Logical Unit Key", "Logical Unit ID", "Policy", "Preferred Path", "Storage Array Type Policy",
+    "Path Source", "Paths Reported"
+)
+WITH disks AS (
+    SELECT host.source_id, host.host_id, TRIM(disk.value->>'key') AS scsi_key,
+           CASE WHEN COUNT(DISTINCT NULLIF(TRIM(disk.value->>'canonicalName'), '')) = 1
+                THEN MIN(NULLIF(TRIM(disk.value->>'canonicalName'), '')) END AS canonical_name,
+           CASE WHEN COUNT(DISTINCT NULLIF(TRIM(disk.value->>'uuid'), '')) = 1
+                THEN MIN(NULLIF(TRIM(disk.value->>'uuid'), '')) END AS lun_uuid
+    FROM sqlite_storage_hosts host
+    CROSS JOIN UNNEST(TRY_CAST(host.disks AS JSON[])) AS disk(value)
+    GROUP BY host.source_id, host.host_id, scsi_key
+),
+units AS (
+    SELECT source_id, host_id, lun_id, scsi_key,
+           CASE WHEN COUNT(DISTINCT logical_key) = 1 THEN MIN(logical_key) END AS logical_key,
+           CASE WHEN COUNT(DISTINCT logical_id) = 1 THEN MIN(logical_id) END AS logical_id,
+           CASE WHEN COUNT(DISTINCT policy) = 1 THEN MIN(policy) END AS policy,
+           CASE WHEN COUNT(DISTINCT preferred_path) = 1 THEN MIN(preferred_path) END AS preferred_path,
+           CASE WHEN COUNT(DISTINCT array_policy) = 1 THEN MIN(array_policy) END AS array_policy,
+           COALESCE(BOOL_AND(LEN(paths) = 0), false) AS explicitly_empty
+    FROM sqlite_storage_luns
+    GROUP BY source_id, host_id, lun_id, scsi_key
+)
+SELECT lun.source_id, lun.host_id, lun.lun_id, lun.scsi_key, disk.canonical_name, disk.lun_uuid,
+       lun.logical_key, lun.logical_id, lun.policy, lun.preferred_path, lun.array_policy,
+       'vsphereMultipathInfo',
+       lun.explicitly_empty OR EXISTS (
+           SELECT 1 FROM sqlite_storage_paths path
+           WHERE path.source_id = lun.source_id AND path.host_id = lun.host_id AND path.lun_id = lun.lun_id
+       )
+FROM units lun
+LEFT JOIN disks disk ON disk.source_id = lun.source_id
+                   AND disk.host_id = lun.host_id AND disk.scsi_key = lun.scsi_key;
+
+INSERT INTO vhostpath (
+    "VI SDK UUID", "Host ID", "LUN ID", "Path ID", "Path Source", "Path Key", "Path Name",
+    "Path LUN Reference", "HBA Key", "HBA Device", "State", "System State", "Legacy State",
+    "Is Working Path", "Target Transport"
+)
+SELECT source_id, host_id, lun_id, path_id, 'vsphereMultipathInfo', path_key, path_name,
+       lun_ref, adapter_key, device,
+       CASE WHEN state IN ('active', 'standby', 'disabled', 'dead', 'unknown') THEN state END,
+       system_state, legacy_state, working, target
+FROM sqlite_storage_paths;
+
+INSERT INTO vhostnvme ("VI SDK UUID", "Host ID", "Interface Key", "Adapter Key", "Controllers")
+WITH interfaces AS (
+    SELECT host.source_id, host.host_id, NULLIF(TRIM(iface.value->>'key'), '') AS interface_key,
+           NULLIF(TRIM(iface.value->>'adapter'), '') AS adapter_key,
+           CASE WHEN json_type(iface.value->'connectedController') = 'ARRAY'
+                THEN CAST(iface.value->'connectedController' AS VARCHAR) END AS controllers
+    FROM sqlite_storage_hosts host
+    CROSS JOIN UNNEST(TRY_CAST(host.nvme AS JSON[])) AS iface(value)
+)
+SELECT source_id, host_id, interface_key,
+       CASE WHEN COUNT(DISTINCT adapter_key) = 1 THEN MIN(adapter_key) END,
+       CASE WHEN COUNT(DISTINCT controllers) = 1 THEN MIN(controllers) END
+FROM interfaces
+WHERE interface_key IS NOT NULL
+GROUP BY source_id, host_id, interface_key;
+
+COMMIT;
+
+DROP TABLE sqlite_storage_paths;
+DROP TABLE sqlite_storage_luns;
+DROP TABLE sqlite_storage_hosts;
+DROP TABLE sqlite_storage_source;
+
 -- Read optional storage fields through JSON so older snapshots retain their datastores.
 WITH datastore_metadata AS (
     SELECT

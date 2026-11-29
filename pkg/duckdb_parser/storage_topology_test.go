@@ -290,7 +290,7 @@ func TestIngestRvTools_StorageMetadataAndTopology(t *testing.T) {
 
 	assertHostStorage(t, parser, Filters{Cluster: "cluster1"}, "host-1",
 		`[{"device":"vmhba0","model":"Local Controller"},{"device":"vmhba64","type":"ISCSI","protocol":"iSCSI","model":"iSCSI Software Adapter","driver":"iscsi_vmk"},{"device":"vmhba65","type":"Fibre Channel","protocol":"FibreChannel","model":"QLE2742","driver":"qla2xxx","nodeWwn":"2000000000000001","portWwn":"2100000000000001"}]`,
-		`[{"canonicalName":"naa.600a0980383139544924583130314c41","lunUuid":"lun-uuid-1","vendor":"NETAPP","model":"LUN C-Mode","adapterDevices":["vmhba64","vmhba65"]},{"canonicalName":"naa.orphan","lunUuid":"lun-uuid-orphan","vendor":"PURE","model":"FlashArray"}]`)
+		`[{"canonicalName":"naa.600a0980383139544924583130314c41","lunUuid":"lun-uuid-1","vendor":"NETAPP","model":"LUN C-Mode","adapterDevices":["vmhba64","vmhba65"],"multipath":{"pathSource":"rvtoolsSlots","reportedPathCount":3,"paths":[{"adapterDevice":"vmhba64","slot":1},{"adapterDevice":"vmhba64","slot":2},{"adapterDevice":"vmhba65","slot":3}]}},{"canonicalName":"naa.orphan","lunUuid":"lun-uuid-orphan","vendor":"PURE","model":"FlashArray"}]`)
 
 	type adapterRow struct {
 		hostID, device, adapterType, protocol, model, driver, nodeWWN, portWWN string
@@ -1262,13 +1262,36 @@ func TestIngestRvTools_HostStorageSourceOwnership(t *testing.T) {
 				require.NoError(t, err)
 				require.Len(t, hosts, 2, "storage enrichment preserves host membership")
 				for _, host := range hosts {
+					var associatedLuns []string
+					var multipathLuns []string
+					for _, lun := range host.StorageLuns {
+						if len(lun.AdapterDevices) > 0 {
+							associatedLuns = append(associatedLuns, lun.LunUUID)
+						}
+						if lun.Multipath != nil {
+							multipathLuns = append(multipathLuns, lun.LunUUID)
+							require.Len(t, lun.Multipath.Paths, 1)
+							require.Equal(t, "vmhba1", lun.Multipath.Paths[0].AdapterDevice)
+							require.Equal(t, "vmhba1:C0:T0:L0", lun.Multipath.Paths[0].Name)
+						}
+					}
 					if tc.wantStorage {
 						require.Len(t, host.StorageAdapters, 1)
 						require.Equal(t, "0000000000000001", host.StorageAdapters[0].NodeWWN)
-						require.Len(t, host.StorageLuns, 1)
+						require.Equal(t, []string{"lun-0"}, associatedLuns)
+						require.Equal(t, []string{"lun-1"}, multipathLuns, "same-source import replaces prior path records")
 					} else {
-						require.Empty(t, host.StorageAdapters, "storage must not cross unknown or different source owners")
-						require.Empty(t, host.StorageLuns, "storage must not cross unknown or different source owners")
+						require.Empty(t, host.StorageAdapters, "legacy adapters must not cross different source owners")
+						require.Empty(t, associatedLuns, "legacy associations must not cross different source owners")
+						require.Len(t, multipathLuns, 1)
+						switch host.StorageSource {
+						case "vc-1":
+							require.Equal(t, []string{"lun-0"}, multipathLuns)
+						case "vc-2":
+							require.Equal(t, []string{"lun-1"}, multipathLuns)
+						default:
+							t.Fatalf("unexpected host source %q", host.StorageSource)
+						}
 					}
 				}
 			}
