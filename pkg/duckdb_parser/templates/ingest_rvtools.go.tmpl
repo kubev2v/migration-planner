@@ -290,6 +290,7 @@ ALTER TABLE vdatastore_raw ADD COLUMN IF NOT EXISTS "SIOC Enabled" VARCHAR;
 ALTER TABLE vdatastore_raw ADD COLUMN IF NOT EXISTS "SIOC Congestion Threshold" VARCHAR;
 ALTER TABLE vdatastore_raw ADD COLUMN IF NOT EXISTS "SIOC Congestion Threshold Mode" VARCHAR;
 ALTER TABLE vdatastore_raw ADD COLUMN IF NOT EXISTS "SIOC Percent Of Peak Throughput" VARCHAR;
+ALTER TABLE vdatastore_raw ADD COLUMN IF NOT EXISTS "VI SDK UUID" VARCHAR;
 
 UPDATE vdatastore_raw SET
   "Free MiB" = COALESCE(
@@ -749,7 +750,8 @@ WITH multipath_backing AS (
 INSERT INTO vdatastore (
     "Hosts", "Address", "Name", "Object ID", "Free MiB", "MHA", "Capacity MiB", "Type",
     "Filesystem Type", "Filesystem Major Version", "Backing Devices", "Storage Protocol",
-    "SIOC Enabled", "SIOC Congestion Threshold", "SIOC Congestion Threshold Mode", "SIOC Percent Of Peak Throughput"
+    "SIOC Enabled", "SIOC Congestion Threshold", "SIOC Congestion Threshold Mode", "SIOC Percent Of Peak Throughput",
+    "VI SDK UUID"
 )
 SELECT
     d."Hosts",
@@ -787,7 +789,8 @@ SELECT
     CASE WHEN LOWER(TRIM(COALESCE(d."SIOC Enabled", ''))) IN ('true', '1', 'yes') THEN true ELSE false END,
     COALESCE(TRY_CAST(d."SIOC Congestion Threshold" AS INTEGER), 30),
     CASE WHEN LOWER(TRIM(COALESCE(d."SIOC Congestion Threshold Mode", ''))) = 'manual' THEN 'manual' ELSE 'automatic' END,
-    COALESCE(TRY_CAST(d."SIOC Percent Of Peak Throughput" AS INTEGER), 90)
+    COALESCE(TRY_CAST(d."SIOC Percent Of Peak Throughput" AS INTEGER), 90),
+    d."VI SDK UUID"
 FROM vdatastore_raw d
 LEFT JOIN multipath_backing b ON b.datastore_id = d."Object ID";
 
@@ -824,17 +827,18 @@ SELECT
 FROM read_xlsx('{{.FilePath}}', sheet='vNetwork', all_varchar=true) n
 WHERE n."VM ID" IN (SELECT "VM ID" FROM vinfo);
 
-INSERT INTO dvport ("Port", "VLAN", "Switch", "Object ID")
+INSERT INTO dvport ("Port", "VLAN", "Switch", "Object ID", "VI SDK UUID")
 SELECT
     "Port",
     "VLAN",
     "Switch",
-    NULLIF(NULLIF(to_json(p)->>'Object ID', ''), 'VM')
+    NULLIF(NULLIF(to_json(p)->>'Object ID', ''), 'VM'),
+    NULLIF(NULLIF(to_json(p)->>'VI SDK UUID', ''), 'VM')
 FROM read_xlsx('{{.FilePath}}', sheet='dvPort', all_varchar=true) p;
 
-INSERT INTO vport ("Host", "Port Group", "Switch", "VLAN")
-SELECT "Host", "Port Group", "Switch", "VLAN"
-FROM read_xlsx('{{.FilePath}}', sheet='vPort', all_varchar=true);
+INSERT INTO vport ("Host", "Port Group", "Switch", "VLAN", "VI SDK UUID")
+SELECT "Host", "Port Group", "Switch", "VLAN", NULLIF(NULLIF(to_json(p)->>'VI SDK UUID', ''), 'VM')
+FROM read_xlsx('{{.FilePath}}', sheet='vPort', all_varchar=true) p;
 
 -- If both port-group types match an adapter, its VLAN is unknown.
 -- DuckDB may read empty XLSX cells as 'VM'; treat them as unknown VLANs.
@@ -871,12 +875,13 @@ WHERE p."Port" = n."Network" AND p."Switch" = n."Switch"
         AND s."Port Group" = n."Network" AND s."Switch" = n."Switch"
   );
 
-INSERT INTO dvswitch ("Name", "Switch", "Object ID", "Max MTU")
+INSERT INTO dvswitch ("Name", "Switch", "Object ID", "Max MTU", "VI SDK UUID")
 SELECT DISTINCT
     s."Switch",
     s."Switch",
     NULLIF(NULLIF(to_json(s)->>'Object ID', ''), 'VM'),
-    NULLIF(TRY_CAST(s."Max MTU" AS INTEGER), 0)
+    NULLIF(TRY_CAST(s."Max MTU" AS INTEGER), 0),
+    NULLIF(NULLIF(to_json(s)->>'VI SDK UUID', ''), 'VM')
 FROM read_xlsx('{{.FilePath}}', sheet='dvSwitch', all_varchar=true) s;
 
 INSERT INTO vswitch ("Host", "Switch", "MTU")
@@ -904,8 +909,9 @@ SELECT * FROM read_xlsx('{{.FilePath}}', sheet='vCluster', all_varchar=true);
 ALTER TABLE vcluster_raw ADD COLUMN IF NOT EXISTS "DRS enabled" VARCHAR;
 ALTER TABLE vcluster_raw ADD COLUMN IF NOT EXISTS "DRS default VM behavior" VARCHAR;
 ALTER TABLE vcluster_raw ADD COLUMN IF NOT EXISTS "HA enabled" VARCHAR;
+ALTER TABLE vcluster_raw ADD COLUMN IF NOT EXISTS "VI SDK UUID" VARCHAR;
 
-INSERT INTO vcluster ("Name", "Object ID", "DrsEnabled", "DrsDefaultVmBehavior", "DasEnabled")
+INSERT INTO vcluster ("Name", "Object ID", "DrsEnabled", "DrsDefaultVmBehavior", "DasEnabled", "VI SDK UUID")
 SELECT "Name", "Object ID",
     CASE
         WHEN LOWER(TRIM(COALESCE("DRS enabled", ''))) IN ('true', '1', 'yes', 'enabled') THEN true
@@ -915,7 +921,8 @@ SELECT "Name", "Object ID",
     CASE
         WHEN LOWER(TRIM(COALESCE("HA enabled", ''))) IN ('true', '1', 'yes', 'enabled') THEN true
         ELSE false
-    END as "DasEnabled"
+    END as "DasEnabled",
+    "VI SDK UUID"
 FROM vcluster_raw;
 
 -- DuckDB's XLSX reader can resolve RVTools empty shared-string cells as

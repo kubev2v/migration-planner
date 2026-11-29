@@ -256,15 +256,15 @@ func CreateExample1Excel(vcenterID uuid.UUID) ([]byte, error) {
 			},
 		},
 		"dvSwitch": {
-			Headers: []string{"Name"},
+			Headers: []string{"Switch", "Max MTU", "VI SDK UUID"},
 			Rows: [][]string{
-				{"dvSwitch1"},
+				{"dvSwitch1", "1500", vcenterID.String()},
 			},
 		},
 		"dvPort": {
-			Headers: []string{"Port", "Switch", "VLAN"},
+			Headers: []string{"Port", "Switch", "VLAN", "VI SDK UUID"},
 			Rows: [][]string{
-				{"VM Network", "dvSwitch1", "100"},
+				{"VM Network", "dvSwitch1", "100", vcenterID.String()},
 			},
 		},
 	}
