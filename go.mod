@@ -34,7 +34,7 @@ require (
 	github.com/openshift/assisted-image-service v0.0.0-20261125122807-482fd1b758ac
 	github.com/openshift/library-go v0.0.0-20261120134353-3f167e8fd79a
 	github.com/pkg/errors v0.9.1
-	github.com/pressly/goose/v3 v3.30.1
+	github.com/pressly/goose/v3 v3.30.2
 	github.com/prometheus/client_golang v1.25.0
 	github.com/riverqueue/river v0.51.2
 	github.com/riverqueue/river/riverdriver/riverpgxv5 v0.51.2
@@ -238,7 +238,6 @@ require (
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
 	github.com/secure-systems-lab/go-securesystemslib v0.11.1 // indirect
 	github.com/segmentio/asm v1.2.1 // indirect
-	github.com/sethvargo/go-retry v0.5.0 // indirect
 	github.com/sigstore/fulcio v1.8.8 // indirect
 	github.com/sigstore/protobuf-specs v0.5.2 // indirect
 	github.com/sigstore/sigstore v1.11.3 // indirect
@@ -327,6 +326,6 @@ require (
 replace (
 	github.com/go-ini/ini => gopkg.in/ini.v1 v1.68.0
 	github.com/minio/minio-go/v7 => github.com/minio/minio-go/v7 v7.4.1
-	github.com/pressly/goose/v3 => github.com/pressly/goose/v3 v3.30.1
+	github.com/pressly/goose/v3 => github.com/pressly/goose/v3 v3.30.2
 	github.com/vmware/govmomi => github.com/vmware/govmomi v0.50.0
 )
