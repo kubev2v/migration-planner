@@ -187,7 +187,8 @@ CREATE TABLE IF NOT EXISTS vdatastore (
     "SIOC Enabled" BOOLEAN DEFAULT false,
     "SIOC Congestion Threshold" INTEGER DEFAULT 30,
     "SIOC Congestion Threshold Mode" VARCHAR DEFAULT 'automatic',
-    "SIOC Percent Of Peak Throughput" INTEGER DEFAULT 90
+    "SIOC Percent Of Peak Throughput" INTEGER DEFAULT 90,
+    "VI SDK UUID" VARCHAR
 );
 
 -- Existing collections need additive upgrades as CREATE TABLE does not add columns.
@@ -196,6 +197,7 @@ ALTER TABLE vdatastore ADD COLUMN IF NOT EXISTS "Filesystem Major Version" INTEG
 ALTER TABLE vdatastore ADD COLUMN IF NOT EXISTS "Storage Protocol" VARCHAR;
 ALTER TABLE vdatastore ADD COLUMN IF NOT EXISTS "Storage Arrays" VARCHAR;
 ALTER TABLE vdatastore ADD COLUMN IF NOT EXISTS "Storage Container ID" VARCHAR;
+ALTER TABLE vdatastore ADD COLUMN IF NOT EXISTS "VI SDK UUID" VARCHAR;
 
 -- Adapter inventory from either collector, identified by host and device.
 CREATE TABLE IF NOT EXISTS vhba (
@@ -239,19 +241,25 @@ ALTER TABLE vhostscsi ADD COLUMN IF NOT EXISTS "LUN UUID" VARCHAR;
 CREATE TABLE IF NOT EXISTS dvport (
     "Port" VARCHAR,
     "VLAN" VARCHAR,
-    "Switch" VARCHAR
+    "Switch" VARCHAR,
+    "VI SDK UUID" VARCHAR
 );
+ALTER TABLE dvport ADD COLUMN IF NOT EXISTS "VI SDK UUID" VARCHAR;
 
 CREATE TABLE IF NOT EXISTS vport (
     "Host" VARCHAR,
     "Port Group" VARCHAR,
     "Switch" VARCHAR,
-    "VLAN" VARCHAR
+    "VLAN" VARCHAR,
+    "VI SDK UUID" VARCHAR
 );
+ALTER TABLE vport ADD COLUMN IF NOT EXISTS "VI SDK UUID" VARCHAR;
 
 CREATE TABLE IF NOT EXISTS dvswitch (
-    "Name" VARCHAR
+    "Name" VARCHAR,
+    "VI SDK UUID" VARCHAR
 );
+ALTER TABLE dvswitch ADD COLUMN IF NOT EXISTS "VI SDK UUID" VARCHAR;
 
 CREATE TABLE IF NOT EXISTS concerns (
     "VM_ID" VARCHAR,
@@ -267,8 +275,10 @@ CREATE TABLE IF NOT EXISTS vcluster (
     "Object ID" VARCHAR,
     "DrsEnabled" BOOLEAN DEFAULT false,
     "DrsDefaultVmBehavior" VARCHAR DEFAULT 'None',
-    "DasEnabled" BOOLEAN DEFAULT false
+    "DasEnabled" BOOLEAN DEFAULT false,
+    "VI SDK UUID" VARCHAR
 );
+ALTER TABLE vcluster ADD COLUMN IF NOT EXISTS "VI SDK UUID" VARCHAR;
 
 CREATE TABLE IF NOT EXISTS about (
     "APIVersion" VARCHAR,
