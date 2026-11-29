@@ -460,6 +460,7 @@ func (p *Parser) buildInfraData(
 			}
 			hosts = append(hosts, inventory.Host{
 				ID:                      h.Id,
+				SourceID:                h.StorageSource,
 				Datacenter:              h.Datacenter,
 				Cluster:                 h.Cluster,
 				CpuModel:                h.CpuModel,
@@ -473,6 +474,7 @@ func (p *Parser) buildInfraData(
 				StorageVMotionSupported: h.StorageVMotionSupported,
 				StorageAdapters:         h.StorageAdapters,
 				StorageLuns:             h.StorageLuns,
+				NvmeTopology:            h.NvmeTopology,
 			})
 		}
 		infraData.Hosts = hosts

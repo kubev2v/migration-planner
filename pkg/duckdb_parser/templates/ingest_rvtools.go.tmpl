@@ -57,8 +57,8 @@ ALTER TABLE vinfo_raw ADD COLUMN IF NOT EXISTS "disk.EnableUUID" VARCHAR;
 
 UPDATE vinfo_raw SET
   "VI SDK UUID" = COALESCE(
-    NULLIF(TRIM("VI SDK UUID"), ''),
-    NULLIF(TRIM("vCenter UUID"), '')
+    CASE WHEN LOWER(TRIM("VI SDK UUID")) NOT IN ('', 'vm') THEN TRIM("VI SDK UUID") END,
+    CASE WHEN LOWER(TRIM("vCenter UUID")) NOT IN ('', 'vm') THEN TRIM("vCenter UUID") END
   ),
   "In Use MiB" = COALESCE(
     NULLIF(TRIM("In Use MiB"), ''),
@@ -313,6 +313,25 @@ ALTER TABLE vhost_raw ADD COLUMN IF NOT EXISTS "Service tag" VARCHAR;
 ALTER TABLE vhost_raw ADD COLUMN IF NOT EXISTS "Config status" VARCHAR;
 ALTER TABLE vhost_raw ADD COLUMN IF NOT EXISTS "VMotion support" VARCHAR;
 ALTER TABLE vhost_raw ADD COLUMN IF NOT EXISTS "Storage VMotion support" VARCHAR;
+ALTER TABLE vhost_raw ADD COLUMN IF NOT EXISTS normalized_source_id VARCHAR;
+
+UPDATE vhost_raw h SET normalized_source_id = COALESCE(
+    NULLIF(NULLIF(LOWER(TRIM(to_json(h)->>'VI SDK UUID')), ''), 'vm'),
+    NULLIF(NULLIF(LOWER(TRIM(to_json(h)->>'vCenter UUID')), ''), 'vm')
+);
+
+WITH workbook_source AS (
+    SELECT MIN(source_id) AS source_id
+    FROM (SELECT NULLIF(NULLIF(LOWER(TRIM("VI SDK UUID")), ''), 'vm') AS source_id FROM vinfo_raw)
+    HAVING COUNT(DISTINCT source_id) = 1
+)
+UPDATE vhost_raw host SET normalized_source_id = workbook.source_id
+FROM workbook_source workbook
+WHERE host.normalized_source_id IS NULL AND NOT EXISTS (
+    SELECT 1 FROM vhost_raw explicit
+    WHERE explicit.normalized_source_id IS NOT NULL
+      AND explicit.normalized_source_id <> workbook.source_id
+);
 
 INSERT INTO vhost ("Datacenter", "Cluster", "# Cores", "# CPU", "Object ID", "# Memory", "CPU Model", "Serial Number", "Model", "Vendor", "Host", "Config status",
     "VMotion support", "Storage VMotion support", "VI SDK UUID")
@@ -334,13 +353,30 @@ SELECT
     COALESCE(NULLIF("Config status", ''), 'green'),
     CASE WHEN LOWER(TRIM(COALESCE("VMotion support", ''))) IN ('true', '1', 'yes') THEN true ELSE false END,
     CASE WHEN LOWER(TRIM(COALESCE("Storage VMotion support", ''))) IN ('true', '1', 'yes') THEN true ELSE false END,
-    COALESCE(
-        NULLIF(NULLIF(LOWER(TRIM(to_json(h)->>'VI SDK UUID')), ''), 'vm'),
-        NULLIF(NULLIF(LOWER(TRIM(to_json(h)->>'vCenter UUID')), ''), 'vm'),
-        (SELECT CASE WHEN COUNT(DISTINCT source_id) = 1 THEN MIN(source_id) END
-         FROM (SELECT NULLIF(NULLIF(LOWER(TRIM("VI SDK UUID")), ''), 'vm') AS source_id FROM vinfo_raw))
-    )
+    h.normalized_source_id
 FROM vhost_raw h;
+
+-- A workbook resolves its own host names before the collection sees any appended workbooks.
+CREATE OR REPLACE TEMP TABLE rvtools_multipath_owners (
+    source_id VARCHAR, host_name VARCHAR, host_id VARCHAR, workbook_source_id VARCHAR
+);
+INSERT INTO rvtools_multipath_owners
+WITH workbook_hosts AS (
+    SELECT DISTINCT
+           LOWER(TRIM(h."Host")) AS host_name,
+           TRIM(h."Object ID") AS host_id,
+           h.normalized_source_id AS source_id
+    FROM vhost_raw h
+    WHERE UPPER(TRIM(COALESCE(h."Host", ''))) NOT IN ('', 'VM')
+      AND UPPER(TRIM(COALESCE(h."Object ID", ''))) NOT IN ('', 'VM')
+)
+SELECT source_id, host_name, host_id,
+       CASE WHEN COUNT(DISTINCT source_id) OVER () = 1 AND COUNT(source_id) OVER () = COUNT(*) OVER ()
+            THEN MIN(source_id) OVER () END AS workbook_source_id
+FROM workbook_hosts
+QUALIFY source_id IS NOT NULL
+    AND COUNT(*) OVER (PARTITION BY source_id, host_name) = 1
+    AND COUNT(*) OVER (PARTITION BY source_id, host_id) = 1;
 
 DROP TABLE vhost_raw;
 
@@ -417,14 +453,12 @@ CREATE OR REPLACE TEMP TABLE vMultiPath_raw (
     "Model" VARCHAR,
     "UUID" VARCHAR,
     "Object ID" VARCHAR,
-    "Path 1" VARCHAR,
-    "Path 2" VARCHAR,
-    "Path 3" VARCHAR,
-    "Path 4" VARCHAR,
-    "Path 5" VARCHAR,
-    "Path 6" VARCHAR,
-    "Path 7" VARCHAR,
-    "Path 8" VARCHAR
+    "VI SDK UUID" VARCHAR,
+    {{- range .MultipathSlots }}
+    "Path {{.}}" VARCHAR,
+    "Path {{.}} state" VARCHAR,
+    {{- end }}
+    "Policy" VARCHAR
 );
 
 CREATE OR REPLACE TEMP TABLE vMultiPath_sheet_raw AS
@@ -435,17 +469,23 @@ ALTER TABLE vMultiPath_sheet_raw ADD COLUMN IF NOT EXISTS "Vendor" VARCHAR;
 ALTER TABLE vMultiPath_sheet_raw ADD COLUMN IF NOT EXISTS "Model" VARCHAR;
 ALTER TABLE vMultiPath_sheet_raw ADD COLUMN IF NOT EXISTS "UUID" VARCHAR;
 ALTER TABLE vMultiPath_sheet_raw ADD COLUMN IF NOT EXISTS "Object ID" VARCHAR;
-ALTER TABLE vMultiPath_sheet_raw ADD COLUMN IF NOT EXISTS "Path 1" VARCHAR;
-ALTER TABLE vMultiPath_sheet_raw ADD COLUMN IF NOT EXISTS "Path 2" VARCHAR;
-ALTER TABLE vMultiPath_sheet_raw ADD COLUMN IF NOT EXISTS "Path 3" VARCHAR;
-ALTER TABLE vMultiPath_sheet_raw ADD COLUMN IF NOT EXISTS "Path 4" VARCHAR;
-ALTER TABLE vMultiPath_sheet_raw ADD COLUMN IF NOT EXISTS "Path 5" VARCHAR;
-ALTER TABLE vMultiPath_sheet_raw ADD COLUMN IF NOT EXISTS "Path 6" VARCHAR;
-ALTER TABLE vMultiPath_sheet_raw ADD COLUMN IF NOT EXISTS "Path 7" VARCHAR;
-ALTER TABLE vMultiPath_sheet_raw ADD COLUMN IF NOT EXISTS "Path 8" VARCHAR;
+ALTER TABLE vMultiPath_sheet_raw ADD COLUMN IF NOT EXISTS "VI SDK UUID" VARCHAR;
+ALTER TABLE vMultiPath_sheet_raw ADD COLUMN IF NOT EXISTS "vCenter UUID" VARCHAR;
+ALTER TABLE vMultiPath_sheet_raw ADD COLUMN IF NOT EXISTS "Policy" VARCHAR;
+{{- range .MultipathSlots }}
+ALTER TABLE vMultiPath_sheet_raw ADD COLUMN IF NOT EXISTS "Path {{.}}" VARCHAR;
+ALTER TABLE vMultiPath_sheet_raw ADD COLUMN IF NOT EXISTS "Path {{.}} state" VARCHAR;
+{{- end }}
 INSERT INTO vMultiPath_raw
 SELECT "Host", "Disk", "Vendor", "Model", "UUID", "Object ID",
-       "Path 1", "Path 2", "Path 3", "Path 4", "Path 5", "Path 6", "Path 7", "Path 8"
+       COALESCE(
+           NULLIF(NULLIF(LOWER(TRIM("VI SDK UUID")), ''), 'vm'),
+           NULLIF(NULLIF(LOWER(TRIM("vCenter UUID")), ''), 'vm')
+       ),
+       {{- range .MultipathSlots }}
+       "Path {{.}}", "Path {{.}} state",
+       {{- end }}
+       "Policy"
 FROM vMultiPath_sheet_raw;
 DROP TABLE IF EXISTS vMultiPath_sheet_raw;
 
@@ -457,14 +497,12 @@ SELECT
     CASE WHEN UPPER(TRIM(COALESCE("Model", ''))) IN ('', 'VM') THEN NULL ELSE TRIM("Model") END AS "Model",
     CASE WHEN UPPER(TRIM(COALESCE("UUID", ''))) IN ('', 'VM') THEN NULL ELSE TRIM("UUID") END AS "UUID",
     CASE WHEN UPPER(TRIM(COALESCE("Object ID", ''))) IN ('', 'VM') THEN NULL ELSE TRIM("Object ID") END AS "Object ID",
-    CASE WHEN UPPER(TRIM(COALESCE("Path 1", ''))) IN ('', 'VM') THEN NULL ELSE TRIM("Path 1") END AS "Path 1",
-    CASE WHEN UPPER(TRIM(COALESCE("Path 2", ''))) IN ('', 'VM') THEN NULL ELSE TRIM("Path 2") END AS "Path 2",
-    CASE WHEN UPPER(TRIM(COALESCE("Path 3", ''))) IN ('', 'VM') THEN NULL ELSE TRIM("Path 3") END AS "Path 3",
-    CASE WHEN UPPER(TRIM(COALESCE("Path 4", ''))) IN ('', 'VM') THEN NULL ELSE TRIM("Path 4") END AS "Path 4",
-    CASE WHEN UPPER(TRIM(COALESCE("Path 5", ''))) IN ('', 'VM') THEN NULL ELSE TRIM("Path 5") END AS "Path 5",
-    CASE WHEN UPPER(TRIM(COALESCE("Path 6", ''))) IN ('', 'VM') THEN NULL ELSE TRIM("Path 6") END AS "Path 6",
-    CASE WHEN UPPER(TRIM(COALESCE("Path 7", ''))) IN ('', 'VM') THEN NULL ELSE TRIM("Path 7") END AS "Path 7",
-    CASE WHEN UPPER(TRIM(COALESCE("Path 8", ''))) IN ('', 'VM') THEN NULL ELSE TRIM("Path 8") END AS "Path 8"
+    "VI SDK UUID",
+    {{- range .MultipathSlots }}
+    CASE WHEN UPPER(TRIM(COALESCE("Path {{.}}", ''))) IN ('', 'VM') THEN NULL ELSE TRIM("Path {{.}}") END AS "Path {{.}}",
+    CASE WHEN UPPER(TRIM(COALESCE("Path {{.}} state", ''))) IN ('', 'VM') THEN NULL ELSE TRIM("Path {{.}} state") END AS "Path {{.}} state",
+    {{- end }}
+    CASE WHEN UPPER(TRIM(COALESCE("Policy", ''))) IN ('', 'VM') THEN NULL ELSE TRIM("Policy") END AS "Policy"
 FROM vMultiPath_raw;
 
 WITH path_records AS (
@@ -506,6 +544,110 @@ FROM path_records
 UNION
 SELECT DISTINCT "Host ID", hba_device, NULL, canonical_name, lun_vendor, lun_model, lun_uuid
 FROM unassociated_records;
+
+-- Keep repeated slots even if the same device appears more than once in the row.
+CREATE OR REPLACE TEMP TABLE rvtools_multipath_luns AS
+WITH observations AS (
+    SELECT owner.source_id, owner.host_id, lun."Disk" AS canonical_name, lun."UUID" AS lun_uuid,
+           lun."Policy" AS policy,
+           list_filter([
+           {{- range $index, $slot := .MultipathSlots }}{{ if $index }},{{ end }}
+               struct_pack(slot := {{$slot}}, adapter := lun."Path {{$slot}}", state := lun."Path {{$slot}} state")
+           {{- end }}
+           ], lambda path: path.adapter IS NOT NULL) AS slots
+    FROM vMultiPath_normalized lun
+    JOIN rvtools_multipath_owners owner
+      ON owner.host_name = LOWER(lun."Host")
+     AND owner.source_id = COALESCE(lun."VI SDK UUID", owner.workbook_source_id)
+    WHERE lun."Disk" IS NOT NULL
+), layouts AS (
+    SELECT *, list_transform(slots, lambda path: struct_pack(
+        slot := path.slot, adapter := path.adapter
+    )) AS layout
+    FROM observations
+), luns AS (
+    SELECT source_id, host_id, canonical_name,
+           CASE WHEN COUNT(DISTINCT lun_uuid) = 1 THEN MIN(lun_uuid) END AS lun_uuid,
+           CASE WHEN COUNT(DISTINCT policy) = 1 THEN MIN(policy) END AS policy,
+           CASE WHEN COUNT(DISTINCT list_sort(list_transform(layout, lambda path: path.adapter))) = 1
+                THEN FIRST(layout ORDER BY layout) END AS representative,
+           COUNT(DISTINCT layout) = 1 AS same_slot_layout
+    FROM layouts
+    GROUP BY source_id, host_id, canonical_name
+    HAVING COUNT(policy) > 0 OR MAX(LEN(slots)) > 0
+), reported_paths AS (
+    SELECT source_id, host_id, canonical_name, path.slot, path.adapter, path.state
+    FROM observations
+    CROSS JOIN UNNEST(slots) AS reported(path)
+), representative_paths AS (
+    SELECT source_id, host_id, canonical_name, path.slot, path.adapter, same_slot_layout,
+           COUNT(*) OVER (PARTITION BY source_id, host_id, canonical_name, path.adapter) = 1 AS unique_path
+    FROM luns
+    CROSS JOIN UNNEST(representative) AS selected(path)
+),
+-- Repeated path labels can borrow state from the same slot only when all layouts agree.
+path_states AS (
+    SELECT chosen.source_id, chosen.host_id, chosen.canonical_name, chosen.slot, chosen.adapter,
+           CASE WHEN COUNT(DISTINCT LOWER(reported.state)) = 1 THEN MIN(reported.state) END AS state
+    FROM representative_paths chosen
+    LEFT JOIN reported_paths reported
+      ON reported.source_id = chosen.source_id AND reported.host_id = chosen.host_id
+     AND reported.canonical_name = chosen.canonical_name AND reported.adapter = chosen.adapter
+     AND (chosen.unique_path OR (chosen.same_slot_layout AND reported.slot = chosen.slot))
+    GROUP BY chosen.source_id, chosen.host_id, chosen.canonical_name, chosen.slot, chosen.adapter
+), paths_by_lun AS (
+    SELECT source_id, host_id, canonical_name,
+           list(struct_pack(slot := slot, adapter := adapter, state := state) ORDER BY slot) AS slots
+    FROM path_states
+    GROUP BY source_id, host_id, canonical_name
+)
+SELECT lun.source_id, lun.host_id, lun.canonical_name, 'disk:' || lun.canonical_name AS lun_id,
+       lun.lun_uuid, lun.policy, paths.slots
+FROM luns lun
+LEFT JOIN paths_by_lun paths USING (source_id, host_id, canonical_name);
+
+BEGIN TRANSACTION;
+DELETE FROM vhostpath
+WHERE EXISTS (
+    SELECT 1 FROM rvtools_multipath_luns incoming
+    WHERE incoming.source_id = vhostpath."VI SDK UUID"
+      AND incoming.host_id = vhostpath."Host ID"
+);
+DELETE FROM vhostmultipath
+WHERE EXISTS (
+    SELECT 1 FROM rvtools_multipath_luns incoming
+    WHERE incoming.source_id = vhostmultipath."VI SDK UUID"
+      AND incoming.host_id = vhostmultipath."Host ID"
+);
+
+INSERT INTO vhostmultipath (
+    "VI SDK UUID", "Host ID", "LUN ID", "Canonical Name", "LUN UUID", "Policy", "Path Source", "Paths Reported"
+)
+SELECT source_id, host_id, lun_id, canonical_name, lun_uuid, policy, 'rvtoolsSlots',
+       COALESCE(LEN(slots) > 0, false)
+FROM rvtools_multipath_luns;
+
+INSERT INTO vhostpath (
+    "VI SDK UUID", "Host ID", "LUN ID", "Path ID", "Path Source", "Path Name",
+    "HBA Device", "Path Slot", "State", "System State"
+)
+WITH paths AS (
+    SELECT source_id, host_id, lun_id, path,
+           NULLIF(regexp_extract(path.adapter, '^(vmhba[0-9]+):C[0-9]+:T[0-9]+:L[0-9]+$', 1, 'i'), '') AS named_adapter
+    FROM rvtools_multipath_luns
+    CROSS JOIN UNNEST(slots) AS reported(path)
+)
+SELECT source_id, host_id, lun_id, 'slot:' || path.slot, 'rvtoolsSlots',
+       CASE WHEN named_adapter IS NOT NULL THEN path.adapter END,
+       COALESCE(named_adapter, path.adapter), path.slot,
+       CASE WHEN LOWER(path.state) IN ('active', 'standby', 'disabled', 'dead', 'unknown') THEN LOWER(path.state) END,
+       path.state
+FROM paths;
+
+COMMIT;
+
+DROP TABLE rvtools_multipath_luns;
+DROP TABLE rvtools_multipath_owners;
 
 WITH multipath_backing AS (
     SELECT

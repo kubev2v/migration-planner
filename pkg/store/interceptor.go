@@ -20,7 +20,7 @@ type QueryInterceptor interface {
 }
 
 type queryInterceptor struct {
-	db     *sql.DB
+	db     QueryInterceptor
 	logger *zap.SugaredLogger
 }
 
@@ -29,6 +29,36 @@ func NewQueryInterceptor(db *sql.DB) QueryInterceptor {
 		db:     db,
 		logger: zap.S().Named("store"),
 	}
+}
+
+// AcquireConnection keeps connection-local statements on one database session.
+func AcquireConnection(ctx context.Context, querier QueryInterceptor) (QueryInterceptor, func() error, error) {
+	switch db := querier.(type) {
+	case interface {
+		AcquireConnection(context.Context) (QueryInterceptor, func() error, error)
+	}:
+		return db.AcquireConnection(ctx)
+	case *sql.DB:
+		conn, err := db.Conn(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		return conn, conn.Close, nil
+	default:
+		return querier, func() error { return nil }, nil
+	}
+}
+
+func (q *queryInterceptor) AcquireConnection(ctx context.Context) (QueryInterceptor, func() error, error) {
+	tx, inTransaction := q.txFromContext(ctx)
+	if inTransaction {
+		return tx, func() error { return nil }, nil
+	}
+	conn, release, err := AcquireConnection(ctx, q.db)
+	if err != nil {
+		return nil, nil, err
+	}
+	return &queryInterceptor{db: conn, logger: q.logger}, release, nil
 }
 
 func (q *queryInterceptor) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {

@@ -20,8 +20,8 @@ type Parser struct {
 	db              store.QueryInterceptor
 	builder         *QueryBuilder
 	validator       Validator
-	datastoreMu     sync.Mutex
-	datastoreSchema *datastoreColumns
+	storageSchemaMu sync.Mutex
+	storageSchema   *inventoryStorageSchema
 }
 
 // New creates a new Parser with optional validator.
@@ -39,9 +39,13 @@ func (p *Parser) Init() error {
 		return fmt.Errorf("creating schema: %w", err)
 	}
 
-	p.datastoreMu.Lock()
-	p.datastoreSchema = &datastoreColumns{arrays: true, container: true}
-	p.datastoreMu.Unlock()
+	p.storageSchemaMu.Lock()
+	p.storageSchema = &inventoryStorageSchema{
+		datastoreColumns: datastoreColumns{arrays: true, container: true},
+		hostSource:       true,
+		hostMultipath:    true,
+	}
+	p.storageSchemaMu.Unlock()
 	return nil
 }
 
@@ -72,39 +76,56 @@ type datastoreColumns struct {
 	container bool
 }
 
-func (p *Parser) datastoreStorageColumns(ctx context.Context) (datastoreColumns, error) {
-	p.datastoreMu.Lock()
-	defer p.datastoreMu.Unlock()
+type inventoryStorageSchema struct {
+	datastoreColumns
+	hostSource    bool
+	hostMultipath bool
+}
 
-	if p.datastoreSchema != nil {
-		return *p.datastoreSchema, nil
+func (p *Parser) inventoryStorageSchema(ctx context.Context) (inventoryStorageSchema, error) {
+	p.storageSchemaMu.Lock()
+	defer p.storageSchemaMu.Unlock()
+
+	if p.storageSchema != nil {
+		return *p.storageSchema, nil
 	}
 
 	// Read-only historical collections cannot run Init; resolve their projection once.
-	rows, err := p.db.QueryContext(ctx, `SELECT column_name FROM information_schema.columns
+	rows, err := p.db.QueryContext(ctx, `SELECT table_name, column_name FROM information_schema.columns
         WHERE table_catalog = current_database() AND table_schema = 'main'
-            AND table_name = 'vdatastore' AND column_name IN ('Storage Arrays', 'Storage Container ID')`)
+          AND ((table_name = 'vdatastore' AND column_name IN ('Storage Arrays', 'Storage Container ID'))
+               OR (table_name = 'vhost' AND column_name = 'VI SDK UUID')
+               OR (table_name IN ('vhostmultipath', 'vhostpath', 'vhostnvme') AND column_name = 'Host ID'))`)
 	if err != nil {
-		return datastoreColumns{}, fmt.Errorf("reading datastore schema: %w", err)
+		return inventoryStorageSchema{}, fmt.Errorf("reading inventory storage schema: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	columns := datastoreColumns{}
+	var schema inventoryStorageSchema
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			return datastoreColumns{}, fmt.Errorf("scanning datastore schema: %w", err)
+		var table, column string
+		err = rows.Scan(&table, &column)
+		if err != nil {
+			return inventoryStorageSchema{}, fmt.Errorf("scanning inventory storage schema: %w", err)
 		}
-		switch name {
-		case "Storage Arrays":
-			columns.arrays = true
-		case "Storage Container ID":
-			columns.container = true
+		switch table {
+		case "vhost":
+			schema.hostSource = true
+		case "vdatastore":
+			switch column {
+			case "Storage Arrays":
+				schema.arrays = true
+			case "Storage Container ID":
+				schema.container = true
+			}
+		default:
+			schema.hostMultipath = true
 		}
 	}
-	if err := rows.Err(); err != nil {
-		return datastoreColumns{}, fmt.Errorf("reading datastore schema: %w", err)
+	err = rows.Err()
+	if err != nil {
+		return inventoryStorageSchema{}, fmt.Errorf("reading inventory storage schema: %w", err)
 	}
-	p.datastoreSchema = &columns
-	return columns, nil
+	p.storageSchema = &schema
+	return schema, nil
 }

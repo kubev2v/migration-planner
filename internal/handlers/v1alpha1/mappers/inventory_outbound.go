@@ -270,6 +270,7 @@ func hostToAPI(h svcmodel.Host) api.Host {
 		CpuCores:                h.CpuCores,
 		CpuSockets:              h.CpuSockets,
 		Id:                      h.Id,
+		VcenterId:               h.VcenterId,
 		MemoryMB:                h.MemoryMB,
 		Model:                   h.Model,
 		StorageVmotionSupported: h.StorageVmotionSupported,
@@ -286,11 +287,75 @@ func hostToAPI(h svcmodel.Host) api.Host {
 	if h.StorageLuns != nil {
 		luns := make([]api.HostStorageLun, 0, len(*h.StorageLuns))
 		for _, lun := range *h.StorageLuns {
-			luns = append(luns, api.HostStorageLun(lun))
+			luns = append(luns, api.HostStorageLun{
+				AdapterDevices: lun.AdapterDevices, CanonicalName: lun.CanonicalName,
+				Key: lun.Key, LunUuid: lun.LunUuid, Model: lun.Model, Vendor: lun.Vendor,
+				Multipath: hostMultipathToAPI(lun.Multipath),
+			})
 		}
 		result.StorageLuns = &luns
 	}
+	if h.NvmeTopology != nil {
+		result.NvmeTopology = hostNvmeTopologyToAPI(*h.NvmeTopology)
+	}
 	return result
+}
+
+func hostMultipathToAPI(m *svcmodel.HostStorageMultipath) *api.HostStorageMultipath {
+	if m == nil {
+		return nil
+	}
+
+	result := &api.HostStorageMultipath{
+		LogicalUnitId: m.LogicalUnitId, LogicalUnitKey: m.LogicalUnitKey, PathSource: m.PathSource,
+		Policy: m.Policy, PreferredPath: m.PreferredPath,
+		ReportedPathCount:      m.ReportedPathCount,
+		StorageArrayTypePolicy: m.StorageArrayTypePolicy,
+	}
+	if m.Paths != nil {
+		paths := make([]api.HostStoragePath, 0, len(*m.Paths))
+		for _, path := range *m.Paths {
+			paths = append(paths, api.HostStoragePath{
+				AdapterDevice: path.AdapterDevice, AdapterKey: path.AdapterKey, IsWorkingPath: path.IsWorkingPath,
+				Key: path.Key, LegacyState: path.LegacyState, LunRef: path.LunRef, Name: path.Name,
+				Slot: path.Slot, State: path.State, SystemState: path.SystemState,
+				TargetTransport: (*api.HostStorageTarget)(path.TargetTransport),
+			})
+		}
+		count := len(paths)
+		result.Paths = &paths
+		result.ReportedPathCount = &count
+	}
+	return result
+}
+
+func hostNvmeTopologyToAPI(interfaces []svcmodel.HostNvmeInterface) *[]api.HostNvmeInterface {
+	result := make([]api.HostNvmeInterface, 0, len(interfaces))
+	for _, iface := range interfaces {
+		mapped := api.HostNvmeInterface{AdapterKey: iface.AdapterKey, Key: iface.Key}
+		if iface.ConnectedControllers != nil {
+			controllers := make([]api.HostNvmeController, 0, len(*iface.ConnectedControllers))
+			for _, controller := range *iface.ConnectedControllers {
+				c := api.HostNvmeController{
+					AdapterKey: controller.AdapterKey, ControllerNumber: controller.ControllerNumber,
+					FirmwareVersion: controller.FirmwareVersion, Key: controller.Key,
+					Model: controller.Model, Name: controller.Name,
+					TransportType: controller.TransportType, VendorId: controller.VendorId,
+				}
+				if controller.Namespaces != nil {
+					namespaces := make([]api.HostNvmeNamespace, 0, len(*controller.Namespaces))
+					for _, namespace := range *controller.Namespaces {
+						namespaces = append(namespaces, api.HostNvmeNamespace(namespace))
+					}
+					c.Namespaces = &namespaces
+				}
+				controllers = append(controllers, c)
+			}
+			mapped.ConnectedControllers = &controllers
+		}
+		result = append(result, mapped)
+	}
+	return &result
 }
 
 func networkToAPI(n svcmodel.Network) api.Network {

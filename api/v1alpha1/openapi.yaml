@@ -3274,7 +3274,10 @@ components:
       properties:
         id:
           type: string
-          description: Unique identifier for this host
+          description: Source host identifier within the vCenter.
+        vcenterId:
+          type: string
+          description: Source vCenter identifier when available. Use it with the host ID in aggregated inventory.
         vendor:
           type: string
         model:
@@ -3318,9 +3321,14 @@ components:
             $ref: '#/components/schemas/HostStorageAdapter'
         storageLuns:
           type: array
-          description: Available host-visible LUNs and adapter associations, without per-path state or VM disk placement.
+          description: Host-visible LUNs, adapter associations, and available host multipath records.
           items:
             $ref: '#/components/schemas/HostStorageLun'
+        nvmeTopology:
+          type: array
+          description: Source-reported NVMe interfaces, controllers, and namespaces on this host.
+          items:
+            $ref: '#/components/schemas/HostNvmeInterface'
 
     HostStorageAdapter:
       type: object
@@ -3375,6 +3383,145 @@ components:
           description: Distinct sorted adapter device names associated with this LUN, including names whose adapter metadata is unavailable.
           items:
             type: string
+
+        multipath:
+          $ref: '#/components/schemas/HostStorageMultipath'
+
+    HostStorageMultipath:
+      type: object
+      description: Source-reported policy and path inventory for a LUN on one host.
+      properties:
+        logicalUnitKey:
+          type: string
+          description: Source multipath logical-unit key.
+        logicalUnitId:
+          type: string
+          description: Source multipath policy identifier.
+        policy:
+          type: string
+        preferredPath:
+          type: string
+        storageArrayTypePolicy:
+          type: string
+        pathSource:
+          type: string
+          description: Source of the reported path records, such as vsphereMultipathInfo or rvtoolsSlots.
+        reportedPathCount:
+          type: integer
+          minimum: 0
+          description: Count of distinct reported paths, including non-working paths. Omitted when unavailable. RVTools counts cover the populated export slots.
+        paths:
+          type: array
+          description: Explicit source paths. An absent list means paths are unavailable. An empty list represents a reported empty observation.
+          items:
+            $ref: '#/components/schemas/HostStoragePath'
+
+    HostStoragePath:
+      type: object
+      description: A source-reported path scoped to the owning host and LUN.
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        lunRef:
+          type: string
+          description: Source LUN reference carried by this path.
+        adapterKey:
+          type: string
+        adapterDevice:
+          type: string
+        slot:
+          type: integer
+          minimum: 1
+          description: One-based source slot when a workbook reports the path.
+        state:
+          type: string
+          description: Normalized active, standby, disabled, dead, or unknown state.
+        systemState:
+          type: string
+          description: Source-reported system state.
+        legacyState:
+          type: string
+          description: Source-reported legacy path state.
+        isWorkingPath:
+          type: boolean
+          description: Source-reported working-path status. Omitted when unavailable.
+        targetTransport:
+          $ref: '#/components/schemas/HostStorageTarget'
+
+    HostStorageTarget:
+      type: object
+      description: Source-reported target transport and publishable endpoint identifiers.
+      properties:
+        type:
+          type: string
+        protocol:
+          type: string
+        nodeWwn:
+          type: string
+        portWwn:
+          type: string
+        vlanId:
+          type: integer
+          format: int32
+
+    HostNvmeInterface:
+      type: object
+      properties:
+        key:
+          type: string
+        adapterKey:
+          type: string
+        connectedControllers:
+          type: array
+          items:
+            $ref: '#/components/schemas/HostNvmeController'
+
+    HostNvmeController:
+      type: object
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        adapterKey:
+          type: string
+        controllerNumber:
+          type: integer
+          format: int32
+        transportType:
+          type: string
+          description: Source transport, including fibreChannel, tcp, and rdma.
+        vendorId:
+          type: string
+        model:
+          type: string
+        firmwareVersion:
+          type: string
+        namespaces:
+          type: array
+          items:
+            $ref: '#/components/schemas/HostNvmeNamespace'
+
+    HostNvmeNamespace:
+      type: object
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        id:
+          type: integer
+          format: int32
+          description: Source namespace ID within this controller.
+        blockSize:
+          type: integer
+          format: int32
+          description: Block size in bytes.
+        capacityInBlocks:
+          type: integer
+          format: int64
 
     Network:
       type: object

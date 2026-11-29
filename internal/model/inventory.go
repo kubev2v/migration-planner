@@ -176,8 +176,10 @@ type Host struct {
 	StorageVmotionSupported *bool                 `json:"storageVmotionSupported,omitempty"`
 	StorageAdapters         *[]HostStorageAdapter `json:"storageAdapters,omitempty"`
 	StorageLuns             *[]HostStorageLun     `json:"storageLuns,omitempty"`
+	NvmeTopology            *[]HostNvmeInterface  `json:"nvmeTopology,omitempty"`
 	Vendor                  string                `json:"vendor"`
 	VmotionSupported        *bool                 `json:"vmotionSupported,omitempty"`
+	VcenterId               *string               `json:"vcenterId,omitempty"`
 }
 
 // HostStorageAdapter preserves optional adapter facts in assessment snapshots.
@@ -194,12 +196,73 @@ type HostStorageAdapter struct {
 
 // HostStorageLun preserves host-visible LUN facts and adapter associations.
 type HostStorageLun struct {
-	AdapterDevices *[]string `json:"adapterDevices,omitempty"`
-	CanonicalName  *string   `json:"canonicalName,omitempty"`
-	Key            *string   `json:"key,omitempty"`
-	LunUuid        *string   `json:"lunUuid,omitempty"`
-	Model          *string   `json:"model,omitempty"`
-	Vendor         *string   `json:"vendor,omitempty"`
+	AdapterDevices *[]string             `json:"adapterDevices,omitempty"`
+	CanonicalName  *string               `json:"canonicalName,omitempty"`
+	Key            *string               `json:"key,omitempty"`
+	LunUuid        *string               `json:"lunUuid,omitempty"`
+	Model          *string               `json:"model,omitempty"`
+	Vendor         *string               `json:"vendor,omitempty"`
+	Multipath      *HostStorageMultipath `json:"multipath,omitempty"`
+}
+
+// HostStorageMultipath preserves source policy and path observations in an assessment.
+type HostStorageMultipath struct {
+	LogicalUnitId          *string            `json:"logicalUnitId,omitempty"`
+	LogicalUnitKey         *string            `json:"logicalUnitKey,omitempty"`
+	PathSource             *string            `json:"pathSource,omitempty"`
+	Paths                  *[]HostStoragePath `json:"paths,omitempty"`
+	Policy                 *string            `json:"policy,omitempty"`
+	PreferredPath          *string            `json:"preferredPath,omitempty"`
+	ReportedPathCount      *int               `json:"reportedPathCount,omitempty"`
+	StorageArrayTypePolicy *string            `json:"storageArrayTypePolicy,omitempty"`
+}
+
+type HostStoragePath struct {
+	AdapterDevice   *string            `json:"adapterDevice,omitempty"`
+	AdapterKey      *string            `json:"adapterKey,omitempty"`
+	IsWorkingPath   *bool              `json:"isWorkingPath,omitempty"`
+	Key             *string            `json:"key,omitempty"`
+	LegacyState     *string            `json:"legacyState,omitempty"`
+	LunRef          *string            `json:"lunRef,omitempty"`
+	Name            *string            `json:"name,omitempty"`
+	Slot            *int               `json:"slot,omitempty"`
+	State           *string            `json:"state,omitempty"`
+	SystemState     *string            `json:"systemState,omitempty"`
+	TargetTransport *HostStorageTarget `json:"targetTransport,omitempty"`
+}
+
+type HostStorageTarget struct {
+	NodeWwn  *string `json:"nodeWwn,omitempty"`
+	PortWwn  *string `json:"portWwn,omitempty"`
+	Protocol *string `json:"protocol,omitempty"`
+	Type     *string `json:"type,omitempty"`
+	VlanId   *int32  `json:"vlanId,omitempty"`
+}
+
+type HostNvmeInterface struct {
+	AdapterKey           *string               `json:"adapterKey,omitempty"`
+	ConnectedControllers *[]HostNvmeController `json:"connectedControllers,omitempty"`
+	Key                  *string               `json:"key,omitempty"`
+}
+
+type HostNvmeController struct {
+	AdapterKey       *string              `json:"adapterKey,omitempty"`
+	ControllerNumber *int32               `json:"controllerNumber,omitempty"`
+	FirmwareVersion  *string              `json:"firmwareVersion,omitempty"`
+	Key              *string              `json:"key,omitempty"`
+	Model            *string              `json:"model,omitempty"`
+	Name             *string              `json:"name,omitempty"`
+	Namespaces       *[]HostNvmeNamespace `json:"namespaces,omitempty"`
+	TransportType    *string              `json:"transportType,omitempty"`
+	VendorId         *string              `json:"vendorId,omitempty"`
+}
+
+type HostNvmeNamespace struct {
+	BlockSize        *int32  `json:"blockSize,omitempty"`
+	CapacityInBlocks *int64  `json:"capacityInBlocks,omitempty"`
+	Id               *int32  `json:"id,omitempty"`
+	Key              *string `json:"key,omitempty"`
+	Name             *string `json:"name,omitempty"`
 }
 
 // NetworkType is the type of a network.
