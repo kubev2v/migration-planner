@@ -1,33 +1,44 @@
 {{- /*
-Network Query Template - Extracts network data from dvSwitch and dvPort tables.
-
-Matches old implementation which adds:
-1. All switches from dvSwitch sheet (type "dvswitch")
-2. All ports from dvPort sheet (type "distributed")
-
-VM counts are populated separately by inventory_builder using VMCountByNetwork.
-
-Template Parameters:
-  - ClusterFilter: filter by cluster name (not used - networks are global)
-  - Limit: max results (0 = unlimited)
-  - Offset: skip first N results
+Counts VM adapters by port group, keeping adapters whose port group could not be resolved.
 */ -}}
+WITH {{.NetworkTopology}},
+network_usage AS (
+    SELECT
+        n."Network" AS "name",
+        COALESCE(
+            l.group_details.port_group.type,
+            NULLIF(n."Port Group Type", ''),
+            CASE WHEN n."Type" IN ('standard', 'distributed') THEN n."Type" END,
+            'unsupported'
+        ) AS "type",
+        COALESCE(l.group_details.port_group.id, NULLIF(n."Port Group ID", '')) AS group_id,
+        COALESCE(l.group_details.host, NULLIF(i."Host", '')) AS host,
+        COALESCE(l.group_details.switch_id, l.group_details.switch_name, NULLIF(n."Switch", '')) AS switch_ref,
+        COALESCE(l.group_details.switch_name, NULLIF(n."Switch", '')) AS switch_name,
+        NULLIF(n."VLAN", '') AS vlan
+    FROM vnetwork n
+    JOIN vinfo i ON n."VM ID" = i."VM ID"
+    LEFT JOIN network_adapter_links l ON l.nic_row_id = n.rowid
+    WHERE n."Network" IS NOT NULL AND n."Network" != ''
+    {{- if .ClusterFilter }} AND i."Cluster" = '{{.ClusterFilter}}'{{end}}
+    {{- if .VMListFilter }}
+      AND COALESCE(i."migration_excluded", false) = false
+      {{- .VMListFilter }}
+    {{- end }}
+)
 SELECT
-    '' as "cluster",
-    '' as "dvswitch",
-    "Name" as "name",
-    'dvswitch' as "type",
-    '' as "vlanId"
-FROM dvswitch
-WHERE "Name" IS NOT NULL AND "Name" != ''
-UNION ALL
-SELECT
-    '' as "cluster",
-    COALESCE("Switch", '') as "dvswitch",
-    "Port" as "name",
-    'distributed' as "type",
-    COALESCE("VLAN", '') as "vlanId"
-FROM dvport
-WHERE "Port" IS NOT NULL AND "Port" != ''
+    "name",
+    "type",
+    CASE WHEN "type" = 'distributed' AND MIN(switch_name) = MAX(switch_name)
+        THEN MIN(switch_name) ELSE '' END AS "dvswitch",
+    CASE WHEN MIN(vlan) = MAX(vlan) THEN MIN(vlan) ELSE '' END AS "vlanId",
+    COUNT(*) AS "vmsCount"
+FROM network_usage
+GROUP BY
+    "name",
+    "type",
+    group_id,
+    CASE WHEN "type" = 'standard' THEN host END,
+    CASE WHEN group_id IS NULL THEN switch_ref END
 {{- if and .Limit (gt .Limit 0) }} LIMIT {{.Limit}}{{end}}
 {{- if and .Offset (gt .Offset 0) }} OFFSET {{.Offset}}{{end}};

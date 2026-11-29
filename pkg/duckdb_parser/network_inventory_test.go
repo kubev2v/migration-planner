@@ -5,7 +5,11 @@ import (
 	"fmt"
 	"testing"
 
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kubev2v/migration-planner/pkg/inventory"
 )
 
 func TestNICCountDefault(t *testing.T) {
@@ -90,3 +94,130 @@ func TestIngestRvTools_UnknownAndZeroNICCounts(t *testing.T) {
 		require.Zero(t, count)
 	}
 }
+
+var _ = Describe("Assessment network inventory", func() {
+	It("reports attached networks across all discovered VMs while preserving group filtering", func() {
+		parser, db, cleanup := setupTestParser(GinkgoTB(), nil)
+		DeferCleanup(cleanup)
+
+		_, err := db.Exec(`
+			INSERT INTO vcluster ("Name", "Object ID") VALUES
+				('test-cluster', 'cluster-a'),
+				('appliance-only-cluster', 'cluster-b');
+
+			INSERT INTO vinfo ("VM ID", "VM", "Cluster", "migration_excluded") VALUES
+				('vm-1', 'appliance', 'test-cluster', true),
+				('vm-2', 'workload-1', 'test-cluster', false),
+				('vm-3', 'workload-2', 'test-cluster', false),
+				('vm-4', 'other-appliance', 'appliance-only-cluster', true);
+
+			INSERT INTO dvport ("Port", "Switch", "VLAN") VALUES
+				('VM Network', 'dvSwitch-1', '100'),
+				('Other Network', 'dvSwitch-2', '200'),
+				('Unused Network', 'dvSwitch-2', '201');
+
+			INSERT INTO vnetwork ("VM ID", "Network", "Type", "VLAN") VALUES
+				('vm-1', 'vm_net', 'standard', '0'),
+				('vm-2', 'VM Network', 'distributed', '100'),
+				('vm-2', 'workload_net', 'standard', '10'),
+				('vm-3', 'VM Network', 'distributed', '100'),
+				('vm-4', 'Other Network', 'distributed', NULL);
+		`)
+		Expect(err).To(Succeed())
+
+		applianceNetwork := inventory.Network{Name: "vm_net", Type: "standard", VlanId: "0", VmsCount: 1}
+		workloadStandardNetwork := inventory.Network{Name: "workload_net", Type: "standard", VlanId: "10", VmsCount: 1}
+		workloadNetwork := inventory.Network{
+			Name:     "VM Network",
+			Type:     "distributed",
+			Dvswitch: "dvSwitch-1",
+			VlanId:   "100",
+			VmsCount: 2,
+		}
+		otherNetwork := inventory.Network{
+			Name:     "Other Network",
+			Type:     "distributed",
+			Dvswitch: "dvSwitch-2",
+			VmsCount: 1,
+		}
+
+		ctx := context.Background()
+		full, err := parser.BuildInventory(ctx, nil)
+		Expect(err).To(Succeed())
+		Expect(full.VCenter.VMs.Total).To(Equal(2))
+		Expect(full.VCenter.Infra.Networks).To(ConsistOf(applianceNetwork, workloadNetwork, workloadStandardNetwork, otherNetwork))
+		Expect(full.Clusters["cluster-a"].Infra.Networks).To(ConsistOf(applianceNetwork, workloadNetwork, workloadStandardNetwork))
+		Expect(full.Clusters["cluster-b"].Infra.Networks).To(ConsistOf(otherNetwork))
+
+		groupNetwork := workloadNetwork
+		groupNetwork.VmsCount = 1
+
+		group, err := parser.BuildInventory(ctx, []string{"vm-1", "vm-2", "vm-4"})
+		Expect(err).To(Succeed())
+		Expect(group.VCenter.VMs.Total).To(Equal(1))
+		Expect(group.VCenter.Infra.Networks).To(ConsistOf(groupNetwork, workloadStandardNetwork))
+		Expect(group.Clusters["cluster-a"].Infra.Networks).To(ConsistOf(groupNetwork, workloadStandardNetwork))
+		Expect(group.Clusters["cluster-b"].Infra.Networks).To(BeEmpty())
+	})
+
+	It("counts both adapters on a VM when their VLAN is unset", func() {
+		parser, db, cleanup := setupTestParser(GinkgoTB(), nil)
+		DeferCleanup(cleanup)
+
+		_, err := db.Exec(`
+			INSERT INTO vinfo ("VM ID", "VM") VALUES ('vm-1', 'appliance');
+			INSERT INTO vnetwork ("VM ID", "Network", "Type")
+			VALUES ('vm-1', 'vm_net', 'VirtualVmxnet3'), ('vm-1', 'vm_net', 'VirtualVmxnet3');
+		`)
+		Expect(err).To(Succeed())
+
+		full, err := parser.BuildInventory(context.Background(), nil)
+		Expect(err).To(Succeed())
+		Expect(full.VCenter.Infra.Networks).To(ConsistOf(
+			inventory.Network{Name: "vm_net", Type: "unsupported", VmsCount: 2},
+		))
+	})
+
+	It("counts standard and distributed port groups with the same name separately", func() {
+		parser, db, cleanup := setupTestParser(GinkgoTB(), nil)
+		DeferCleanup(cleanup)
+
+		_, err := db.Exec(`
+			INSERT INTO vcluster ("Name", "Object ID") VALUES
+				('test-cluster', 'cluster-a'),
+				('workload-cluster', 'cluster-b');
+
+			INSERT INTO vinfo ("VM ID", "VM", "Cluster", "Host") VALUES
+				('vm-1', 'standard-vm', 'test-cluster', 'host-a'),
+				('vm-2', 'distributed-vm', 'workload-cluster', 'host-b'),
+				('vm-3', 'unresolved-vm', 'test-cluster', 'host-a');
+
+			INSERT INTO vport ("Host", "Port Group", "Switch", "VLAN")
+			VALUES ('host-a', 'VM Network', 'vSwitch0', '385');
+			INSERT INTO dvport ("Object ID", "Port", "Switch", "VLAN")
+			VALUES ('dvportgroup-1', 'VM Network', 'vDSwitch0', '341');
+			INSERT INTO vnetwork ("VM ID", "Network", "Switch", "Type", "VLAN") VALUES
+				('vm-1', 'VM Network', 'vSwitch0', 'assigned', '385'),
+				('vm-1', 'VM Network', 'vSwitch0', 'assigned', '385'),
+				('vm-2', 'VM Network', 'vDSwitch0', 'assigned', '341'),
+				('vm-3', 'VM Network', NULL, 'assigned', NULL);
+		`)
+		Expect(err).To(Succeed())
+
+		standard := inventory.Network{Name: "VM Network", Type: "standard", VlanId: "385", VmsCount: 2}
+		distributed := inventory.Network{
+			Name:     "VM Network",
+			Type:     "distributed",
+			Dvswitch: "vDSwitch0",
+			VlanId:   "341",
+			VmsCount: 1,
+		}
+		unresolved := inventory.Network{Name: "VM Network", Type: "unsupported", VmsCount: 1}
+
+		full, err := parser.BuildInventory(context.Background(), nil)
+		Expect(err).To(Succeed())
+		Expect(full.VCenter.Infra.Networks).To(ConsistOf(standard, distributed, unresolved))
+		Expect(full.Clusters["cluster-a"].Infra.Networks).To(ConsistOf(standard, unresolved))
+		Expect(full.Clusters["cluster-b"].Infra.Networks).To(ConsistOf(distributed))
+	})
+})
