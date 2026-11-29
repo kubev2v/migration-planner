@@ -122,8 +122,8 @@ github.com/dgryski/trifles v0.0.0-20230903005119-f50d829f2e54 h1:SG7nF6SRlWhcT7c
 github.com/dgryski/trifles v0.0.0-20230903005119-f50d829f2e54/go.mod h1:if7Fbed8SFyPtHLHbg49SI7NAdJiC5WIA09pe59rfAA=
 github.com/disiqueira/gotree/v3 v3.0.2 h1:ik5iuLQQoufZBNPY518dXhiO5056hyNBIK9lWhkNRq8=
 github.com/disiqueira/gotree/v3 v3.0.2/go.mod h1:ZuyjE4+mUQZlbpkI24AmruZKhg3VHEgPLDY8Qk+uUu8=
-github.com/diskfs/go-diskfs v1.9.5-0.20261103130516-f6fbf0b9b4f2 h1:O9tRrzZXsH/iF6ZK5Pc1/BnpaMjtdICClpNc0iyex3M=
-github.com/diskfs/go-diskfs v1.9.5-0.20261103130516-f6fbf0b9b4f2/go.mod h1:TePJORO83Adh5pb2SqsxAwaP0fofFxKLkxctiS/9OQc=
+github.com/diskfs/go-diskfs v1.9.5-0.20261119144536-caaa5de9fb95 h1:VTny3BLIdAOWYam5ldzXJXo8Yr/YKXAiiiTXVubzy8U=
+github.com/diskfs/go-diskfs v1.9.5-0.20261119144536-caaa5de9fb95/go.mod h1:nGdodVHoR602nKW6Y+UhTYessvRQ8fbtYCKIP0JANnM=
 github.com/distribution/reference v0.6.0 h1:0IXCQ5g4/QMHHkarYzh5l+u8T3t73zM5QvfrDyIgxBk=
 github.com/distribution/reference v0.6.0/go.mod h1:BbU0aIcezP1/5jX/8MP0YiH4SdvB5Y4f/wlDRiLyi3E=
 github.com/djherbis/times v1.6.0 h1:w2ctJ92J8fBvWPxugmXIv7Nz7Q3iDMKNx9v5ocVH20c=
@@ -477,8 +477,8 @@ github.com/opencontainers/selinux v1.15.1 h1:ERxeh5caJvCzNAKdI8WQbJmB1LDTn4BuaAg
 github.com/opencontainers/selinux v1.15.1/go.mod h1:LenyElirjUHszfxrjuFqC85HIeXZKumHcKMQtnaDlQQ=
 github.com/openshift/api v0.0.0-20261126211652-889c1f5c276a h1:7I19htwAAUQ7xHnAj1R5GCDBwPPJSwBtxUm/EMC2698=
 github.com/openshift/api v0.0.0-20261126211652-889c1f5c276a/go.mod h1:2oI3aXQFDjjl7l4xA9ZPSkB+l+lyfWLg7P2sWg9yEvM=
-github.com/openshift/assisted-image-service v0.0.0-20261114040828-0ac60ebed27d h1:F0UnKLninfXd5fUdicdfWW6b85pshHf/DIXZM0rAwYI=
-github.com/openshift/assisted-image-service v0.0.0-20261114040828-0ac60ebed27d/go.mod h1:/SbZ4g1fuW4sUQWyNG7DgmSP0qWuG1eFQTvrcpFnZe4=
+github.com/openshift/assisted-image-service v0.0.0-20261125122807-482fd1b758ac h1:fGxndGVVPlqxNSt2BGYcJcsB/d3Z5vua5yJ6iE73reI=
+github.com/openshift/assisted-image-service v0.0.0-20261125122807-482fd1b758ac/go.mod h1:a4Fm8EZ0GiF6PbAz7Wmy8rFNnZstpUyKnbcajEO5uGo=
 github.com/openshift/imagebuilder v1.2.22 h1:8x/nwCnA09Zkfp2UjhhySUTRe4EL4RACIEuT+6ik0/Y=
 github.com/openshift/imagebuilder v1.2.22/go.mod h1:5LX/Z+OhWMDsmhwVeu9rRxkzCAsbMITsxRY9jsxedFQ=
 github.com/openshift/library-go v0.0.0-20261120134353-3f167e8fd79a h1:J5fV4NgjmtnBG4MmW4QalJtfukTAPo2nHX3OvfpYWYE=
