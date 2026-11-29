@@ -163,9 +163,11 @@ func (b *QueryBuilder) datastoreQuery(filters Filters, options Options, storageT
 // NetworkQuery builds the network query with filters and pagination.
 func (b *QueryBuilder) NetworkQuery(filters Filters, options Options) (string, error) {
 	params := queryParams{
-		ClusterFilter: escapeSQLString(filters.Cluster),
-		Limit:         options.Limit,
-		Offset:        options.Offset,
+		NetworkTopology: networkTopologyQuery(),
+		ClusterFilter:   escapeSQLString(filters.Cluster),
+		VMListFilter:    buildVMListFilter(filters.VMList, "i"),
+		Limit:           options.Limit,
+		Offset:          options.Offset,
 	}
 	return b.buildQuery("network_query", mustGetTemplate("network_query"), params)
 }

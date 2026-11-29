@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
+	"github.com/georgysavva/scany/v2/sqlscan"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -50,7 +51,7 @@ var _ = Describe("Network topology", func() {
 
 	It("lists distributed switches by switch name instead of product name", func() {
 		ctx := context.Background()
-		parser, _, cleanup := setupTestParser(GinkgoTB(), nil)
+		parser, db, cleanup := setupTestParser(GinkgoTB(), nil)
 		DeferCleanup(cleanup)
 
 		vms := []map[string]string{{
@@ -69,12 +70,15 @@ var _ = Describe("Network topology", func() {
 		_, err := parser.IngestRvTools(ctx, createTestExcel(GinkgoTB(), sheets...))
 		Expect(err).To(Succeed())
 
-		networks, err := parser.Networks(ctx, Filters{}, Options{})
+		query, err := parser.builder.NetworkTopologyQuery()
 		Expect(err).To(Succeed())
-		Expect(networks).To(ConsistOf(
-			HaveField("Name", "Production"),
-			HaveField("Name", "Storage"),
-		))
+
+		var names []string
+		err = sqlscan.Select(ctx, db, &names, "WITH "+query+`
+			SELECT name FROM network_switches WHERE type = 'distributed'
+		`)
+		Expect(err).To(Succeed())
+		Expect(names).To(ConsistOf("Production", "Storage"))
 	})
 
 	Describe("VMkernel interfaces and topology from each source", func() {
@@ -172,7 +176,7 @@ var _ = Describe("Network topology", func() {
 			It("returns distributed MTU under the shared mtu field", func() {
 				var mtu sql.NullInt64
 				Expect(db.QueryRowContext(ctx, "WITH "+query+`
-					SELECT CAST(port_group->'switch'->>'mtu' AS INTEGER)
+					SELECT details.port_group.switch.mtu
 					FROM network_groups
 					WHERE name = 'storage'
 				`).Scan(&mtu)).To(Succeed())
@@ -449,7 +453,8 @@ var _ = Describe("Network topology", func() {
 			INSERT INTO vport ("Host", "Port Group", "Switch")
 			VALUES
 			    ('host-1', 'management', 'vSwitch0'),
-			    ('host-2', 'management', 'vSwitch0');
+			    ('host-2', 'management', 'vSwitch0'),
+			    ('host-1', 'isolated', NULL);
 
 			INSERT INTO vswitch
 			VALUES
@@ -478,7 +483,8 @@ var _ = Describe("Network topology", func() {
 			VALUES
 			    ('vm-1', 'management', '01', 'vSwitch0', 'assigned', 'standard'),
 			    ('vm-1', 'management', '02', 'vSwitch0', 'generated', 'standard'),
-			    ('vm-2', 'management', '03', 'vSwitch0', 'manual', 'standard');
+			    ('vm-2', 'management', '03', 'vSwitch0', 'manual', 'standard'),
+			    ('vm-1', 'isolated', '04', NULL, 'manual', 'standard');
 
 			INSERT INTO vsc_vmk
 			SELECT * FROM vsc_vmk;
@@ -501,6 +507,7 @@ var _ = Describe("Network topology", func() {
         "mtu": 1500,
         "portGroupRef": "management",
         "portGroup": {
+            "id": null,
             "name": "management",
             "type": "standard",
             "switch": {
@@ -541,7 +548,7 @@ var _ = Describe("Network topology", func() {
 			FROM network_adapter_links
 			WHERE port_group IS NOT NULL
 		`).Scan(&count)).To(Succeed())
-		Expect(count).To(Equal(3))
+		Expect(count).To(Equal(4))
 
 		var adapters string
 		Expect(db.QueryRowContext(ctx, "WITH "+query+`
@@ -556,8 +563,18 @@ var _ = Describe("Network topology", func() {
 		Expect(adapters).To(MatchJSON(`[
 		    {"mac": "01", "switchId": "key-1", "mtu": 1500},
 		    {"mac": "02", "switchId": "key-1", "mtu": 1500},
-		    {"mac": "03", "switchId": "key-2", "mtu": 9000}
+		    {"mac": "03", "switchId": "key-2", "mtu": 9000},
+		    {"mac": "04", "switchId": null, "mtu": null}
 		]`))
+
+		var exportedPortGroup string
+		Expect(db.QueryRowContext(ctx, "WITH "+query+`
+			SELECT l.port_group
+			FROM network_adapter_links l
+			JOIN vnetwork n ON n.rowid = l.nic_row_id
+			WHERE n."Mac Address" = '04'
+		`).Scan(&exportedPortGroup)).To(Succeed())
+		Expect(exportedPortGroup).To(MatchJSON(`{"id": null, "name": "isolated", "type": "standard", "switch": null}`))
 	})
 
 	DescribeTable("retains adapter details and clears previous port groups",

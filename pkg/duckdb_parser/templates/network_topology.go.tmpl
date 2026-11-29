@@ -43,22 +43,12 @@ network_group_records AS (
 network_group_switches AS (
     SELECT
         g.*,
-        CASE
-            WHEN COUNT(s.name) = 1 THEN
-                CASE
-                    WHEN MAX(s.id) IS NULL THEN json_object(
-                        'name', MAX(s.name),
-                        'type', g.type,
-                        'mtu', MAX(s.mtu)
-                    )
-                    ELSE json_object(
-                        'id', MAX(s.id),
-                        'name', MAX(s.name),
-                        'type', g.type,
-                        'mtu', MAX(s.mtu)
-                    )
-                END
-        END AS linked_switch
+        CASE WHEN COUNT(s.name) = 1 THEN {
+            'id': MAX(s.id),
+            'name': MAX(s.name),
+            'type': g.type,
+            'mtu': MAX(s.mtu)
+        } END AS linked_switch
     FROM network_group_records g
     LEFT JOIN network_switches s
         ON s.type = g.type
@@ -79,37 +69,25 @@ network_group_switches AS (
 network_groups AS (
     SELECT
         g.*,
-        CASE
-            WHEN g.id IS NULL AND g.linked_switch IS NULL THEN json_object(
-                'name', g.name,
-                'type', g.type
-            )
-            WHEN g.id IS NULL THEN json_object(
-                'name', g.name,
-                'type', g.type,
-                'switch', g.linked_switch
-            )
-            WHEN g.linked_switch IS NULL THEN json_object(
-                'id', g.id,
-                'name', g.name,
-                'type', g.type
-            )
-            ELSE json_object(
-                'id', g.id,
-                'name', g.name,
-                'type', g.type,
-                'switch', g.linked_switch
-            )
-        END AS port_group
+        {
+            'host': g.host,
+            'switch_id': g.switch_id,
+            'switch_name': g.switch_name,
+            'port_group': {
+                'id': g.id,
+                'name': g.name,
+                'type': g.type,
+                'switch': g.linked_switch
+            }
+        } AS details
     FROM network_group_switches g
 ),
 network_adapter_links AS (
     SELECT
         n.rowid AS nic_row_id,
         -- Keep each adapter even when its port group cannot be uniquely identified.
-        CASE
-            WHEN COUNT(g.name) = 1 THEN MIN(CAST(g.port_group AS VARCHAR))
-        END AS port_group
+        CASE WHEN COUNT(g.name) = 1 THEN ANY_VALUE(g.details) END AS group_details,
+        CAST(to_json((group_details).port_group) AS VARCHAR) AS port_group
     FROM vnetwork n
     JOIN vinfo v ON n."VM ID" = v."VM ID"
     LEFT JOIN network_groups g
@@ -132,21 +110,19 @@ network_vmkernel_links AS (
         i."Host" AS host,
         i."Host ID" AS host_id,
         i."Device" AS device,
+        CASE WHEN COUNT(g.name) = 1 THEN ANY_VALUE(g.details.port_group) END AS port_group,
         CASE
-            WHEN i."Port Group" IS NULL THEN json_object(
-                'device', i."Device",
-                'mtu', i."MTU"
-            )
-            WHEN COUNT(g.name) = 1 THEN json_object(
+            WHEN i."Port Group" IS NULL THEN json_object('device', i."Device", 'mtu', i."MTU")
+            WHEN port_group IS NULL THEN json_object(
                 'device', i."Device",
                 'mtu', i."MTU",
-                'portGroupRef', i."Port Group",
-                'portGroup', CAST(MIN(CAST(g.port_group AS VARCHAR)) AS JSON)
+                'portGroupRef', i."Port Group"
             )
             ELSE json_object(
                 'device', i."Device",
                 'mtu', i."MTU",
-                'portGroupRef', i."Port Group"
+                'portGroupRef', i."Port Group",
+                'portGroup', to_json(port_group)
             )
         END AS interface
     FROM vsc_vmk i
