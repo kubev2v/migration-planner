@@ -26,8 +26,6 @@ func (AssessmentInventory) TableName() string {
 	return "assessment_inventories"
 }
 
-type AssessmentInventoryList []AssessmentInventory
-
 func (ai AssessmentInventory) String() string {
 	val, _ := json.Marshal(ai)
 	return string(val)

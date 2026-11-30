@@ -27,13 +27,6 @@ const ResponseWriterKey Key = 0
 // Key to store the *http.Request in the context (needed for http.ServeContent)
 const RequestKey Key = 1
 
-type ImageType int
-
-const (
-	OVAImageType ImageType = iota
-	QemuImageType
-)
-
 const (
 	defaultPlannerService        = "http://127.0.0.1:7443"
 	defaultPersistenceDiskDevice = "/dev/sda"
@@ -98,7 +91,6 @@ type ImageBuilder struct {
 	OvfName              string
 	Template             string
 	RHCOSImage           string
-	imageType            ImageType
 	RhcosPassword        string
 	AgentImage           string
 	VmNetwork            VmNetwork
@@ -118,7 +110,6 @@ func NewImageBuilder(sourceID uuid.UUID) *ImageBuilder {
 		Template:             defaultTemplate,
 		RHCOSImage:           util.GetEnv("MIGRATION_PLANNER_ISO_PATH", defaultRHCOSImage),
 		AgentImage:           util.GetEnv("AGENT_IMAGE", defaultAgentImage),
-		imageType:            OVAImageType,
 	}
 
 	if insecureRegistry := os.Getenv("INSECURE_REGISTRY"); insecureRegistry != "" {
@@ -129,26 +120,6 @@ func NewImageBuilder(sourceID uuid.UUID) *ImageBuilder {
 	}
 
 	return imageBuilder
-}
-
-func (b *ImageBuilder) Size() (uint64, error) {
-	ignitionContent, err := b.generateIgnition()
-	if err != nil {
-		return 0, err
-	}
-
-	// Generate ISO data reader with ignition content
-	reader, err := isoeditor.NewRHCOSStreamReader(b.RHCOSImage, &isoeditor.IgnitionContent{Config: []byte(ignitionContent)}, nil, nil)
-	if err != nil {
-		return 0, fmt.Errorf("failed to read rhcos iso: %w", err)
-	}
-
-	size, err := b.computeSize(reader)
-	if err != nil {
-		return 0, err
-	}
-
-	return size, nil
 }
 
 func (b *ImageBuilder) Generate(ctx context.Context, w io.Writer) error {
@@ -260,20 +231,6 @@ func (b *ImageBuilder) OpenSeekableReader(modTime time.Time) (*SeekableTarReader
 	return reader, total, nil
 }
 
-func (b *ImageBuilder) Validate() error {
-	ignitionContent, err := b.generateIgnition()
-	if err != nil {
-		return err
-	}
-
-	// Generate ISO data reader with ignition content
-	if _, err = isoeditor.NewRHCOSStreamReader(b.RHCOSImage, &isoeditor.IgnitionContent{Config: []byte(ignitionContent)}, nil, nil); err != nil {
-		return fmt.Errorf("failed to read rhcos iso: %w", err)
-	}
-
-	return nil
-}
-
 func (b *ImageBuilder) generateIgnition() (string, error) {
 	ignData := IgnitionData{
 		DebugMode:            b.DebugMode,
@@ -367,63 +324,6 @@ func (b *ImageBuilder) writeOvf(tw *tar.Writer) error {
 	return nil
 }
 
-func (b *ImageBuilder) ovfSize() (uint64, error) {
-	file, err := os.Open(b.OvfFile)
-	if err != nil {
-		return 0, err
-	}
-	defer func() { _ = file.Close() }()
-	fileInfo, err := file.Stat()
-	if err != nil {
-		return 0, err
-	}
-
-	return b.calculateTarSize(uint64(fileInfo.Size())), nil
-}
-
-func (b *ImageBuilder) diskSize() (uint64, error) {
-	file, err := os.Open(b.PersistentDiskImage)
-	if err != nil {
-		return 0, err
-	}
-	defer func() { _ = file.Close() }()
-	fileInfo, err := file.Stat()
-	if err != nil {
-		return 0, err
-	}
-
-	return b.calculateTarSize(uint64(fileInfo.Size())), nil
-}
-
-func (b *ImageBuilder) computeSize(reader overlay.OverlayReader) (uint64, error) {
-	length, err := reader.Seek(0, io.SeekEnd)
-	if err != nil {
-		return 0, err
-	}
-
-	// Reset the reader to start
-	_, err = reader.Seek(0, io.SeekStart)
-	if err != nil {
-		return 0, err
-	}
-
-	isoSize := b.calculateTarSize(uint64(length))
-
-	ovfSize, err := b.ovfSize()
-	if err != nil {
-		return 0, fmt.Errorf("failed to compute ovf size: %s", err)
-	}
-
-	persistentDiskSize, err := b.diskSize()
-	if err != nil {
-		return 0, fmt.Errorf("failed to comute persistent disk size: %s", err)
-	}
-
-	// 1024 bytes for the two 512-byte zero end-of-archive blocks
-	const endOfArchiveSize = 1024
-	return isoSize + ovfSize + persistentDiskSize + endOfArchiveSize, nil
-}
-
 func (b *ImageBuilder) WithImageInfra(imageInfra model.ImageInfra) *ImageBuilder {
 	if imageInfra.SshPublicKey != "" {
 		b.WithSshKey(imageInfra.SshPublicKey)
@@ -460,11 +360,6 @@ func (b *ImageBuilder) WithSshKey(sshKey string) *ImageBuilder {
 	return b
 }
 
-func (b *ImageBuilder) WithPlannerServiceUI(uiUrl string) *ImageBuilder {
-	b.PlannerServiceUI = uiUrl
-	return b
-}
-
 func (b *ImageBuilder) WithPlannerService(url string) *ImageBuilder {
 	b.PlannerService = url
 	return b
@@ -480,43 +375,8 @@ func (b *ImageBuilder) WithAgentToken(token string) *ImageBuilder {
 	return b
 }
 
-func (b *ImageBuilder) WithInsecureRegistry(insecureRegistry string) *ImageBuilder {
-	b.InsecureRegistry = insecureRegistry
-	return b
-}
-
-func (b *ImageBuilder) WithTemplate(templatePath string) *ImageBuilder {
-	b.Template = templatePath
-	return b
-}
-
-func (b *ImageBuilder) WithIsoImageName(name string) *ImageBuilder {
-	b.IsoImageName = name
-	return b
-}
-
-func (b *ImageBuilder) WithPersistentDiskImage(imagePath string) *ImageBuilder {
-	b.PersistentDiskImage = imagePath
-	return b
-}
-
-func (b *ImageBuilder) WithOvfFile(ovfFile string) *ImageBuilder {
-	b.OvfFile = ovfFile
-	return b
-}
-
-func (b *ImageBuilder) WithOvfName(ovfName string) *ImageBuilder {
-	b.OvfName = ovfName
-	return b
-}
-
 func (b *ImageBuilder) WithRHCOSImage(image string) *ImageBuilder {
 	b.RHCOSImage = image
-	return b
-}
-
-func (b *ImageBuilder) WithImageType(imageType ImageType) *ImageBuilder {
-	b.imageType = imageType
 	return b
 }
 
@@ -538,18 +398,6 @@ func (b *ImageBuilder) WithVmNetwork(network VmNetwork) *ImageBuilder {
 func (b *ImageBuilder) WithAgentImage(agentImage string) *ImageBuilder {
 	b.AgentImage = agentImage
 	return b
-}
-
-func (b *ImageBuilder) calculateTarSize(contentSize uint64) uint64 {
-	const blockSize uint64 = 512
-
-	// Size of the tar header block
-	size := blockSize
-
-	// Size of the file content, rounded up to nearest 512 bytes
-	size += ((contentSize + blockSize - 1) / blockSize) * blockSize
-
-	return size
 }
 
 func (b *ImageBuilder) writePersistenceDisk(tw *tar.Writer) error {

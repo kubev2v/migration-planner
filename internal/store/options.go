@@ -160,16 +160,8 @@ type AssessmentQueryFilter struct {
 	QueryFn []func(*gorm.DB) *gorm.DB
 }
 
-type AssessmentQueryOptions struct {
-	QueryFn []func(*gorm.DB) *gorm.DB
-}
-
 func NewAssessmentQueryFilter() *AssessmentQueryFilter {
 	return &AssessmentQueryFilter{}
-}
-
-func NewAssessmentQueryOptions() *AssessmentQueryOptions {
-	return &AssessmentQueryOptions{}
 }
 
 func (f *AssessmentQueryFilter) WithIDs(ids []uuid.UUID) *AssessmentQueryFilter {
@@ -217,30 +209,6 @@ func (f *AssessmentQueryFilter) WithNameLike(pattern string) *AssessmentQueryFil
 		return tx.Where("name ILIKE ?", "%"+pattern+"%")
 	})
 	return f
-}
-
-// Limit results
-func (o *AssessmentQueryOptions) WithLimit(limit int) *AssessmentQueryOptions {
-	o.QueryFn = append(o.QueryFn, func(tx *gorm.DB) *gorm.DB {
-		return tx.Limit(limit)
-	})
-	return o
-}
-
-// Offset results
-func (o *AssessmentQueryOptions) WithOffset(offset int) *AssessmentQueryOptions {
-	o.QueryFn = append(o.QueryFn, func(tx *gorm.DB) *gorm.DB {
-		return tx.Offset(offset)
-	})
-	return o
-}
-
-// Order by specific field
-func (o *AssessmentQueryOptions) WithOrder(order string) *AssessmentQueryOptions {
-	o.QueryFn = append(o.QueryFn, func(tx *gorm.DB) *gorm.DB {
-		return tx.Order(order)
-	})
-	return o
 }
 
 // Group filters

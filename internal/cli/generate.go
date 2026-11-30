@@ -136,7 +136,6 @@ func (o *GenerateOptions) Run(ctx context.Context, args []string) error {
 	switch o.ImageType {
 	case "iso":
 		imageBuilder = imageBuilder.
-			WithImageType(image.QemuImageType).
 			WithPersistenceDiskDevice("/dev/vda")
 		if o.RHCOSImage != "" {
 			imageBuilder = imageBuilder.WithRHCOSImage(o.RHCOSImage)
