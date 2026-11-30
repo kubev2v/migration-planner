@@ -348,7 +348,7 @@ WITH datastore_metadata AS (
     FROM src.Datastore ds
 )
 INSERT INTO vdatastore ("Hosts", "Address", "Name", "Object ID", "Free MiB", "MHA", "Capacity MiB", "Type", "Filesystem Type", "Filesystem Major Version", "Backing Devices", "Storage Protocol", "Storage Arrays", "Storage Container ID",
-    "SIOC Enabled", "SIOC Congestion Threshold", "SIOC Congestion Threshold Mode", "SIOC Percent Of Peak Throughput")
+    "SIOC Enabled", "SIOC Congestion Threshold", "SIOC Congestion Threshold Mode", "SIOC Percent Of Peak Throughput", "VI SDK UUID")
 SELECT
     string_agg(DISTINCT h.ID, ','),
     ds.Name,
@@ -393,7 +393,8 @@ SELECT
     COALESCE(ds.IORMEnabled, false),
     COALESCE(ds.IORMCongestionThreshold, 30),
     COALESCE(ds.IORMCongestionThresholdMode, 'automatic'),
-    COALESCE(ds.IORMPercentOfPeakThroughput, 90)
+    COALESCE(ds.IORMPercentOfPeakThroughput, 90),
+    wv.uuid
 FROM datastore_metadata ds
 LEFT JOIN (
     SELECT h.ID, h.Cluster, dsref->>'id' AS datastore_id
@@ -403,25 +404,29 @@ LEFT JOIN (
         []::STRUCT(kind VARCHAR, id VARCHAR)[]
     )) AS t(dsref)
 ) h ON h.datastore_id = ds.ID
+CROSS JOIN (SELECT InstanceUuid AS uuid FROM src.About LIMIT 1) wv
 GROUP BY ds.ID, ds.Name, ds.Free, ds.Capacity, ds.MaintenanceMode, ds.Type, ds.filesystem_type, ds.filesystem_major_version, ds.BackingDevicesNames, ds.protocol_endpoint_type, ds.storage_arrays, ds.storage_container_id,
     COALESCE(ds.IORMEnabled, false), COALESCE(ds.IORMCongestionThreshold, 30),
-    COALESCE(ds.IORMCongestionThresholdMode, 'automatic'), COALESCE(ds.IORMPercentOfPeakThroughput, 90);
+    COALESCE(ds.IORMCongestionThresholdMode, 'automatic'), COALESCE(ds.IORMPercentOfPeakThroughput, 90), wv.uuid;
 
-INSERT INTO dvport ("Port", "VLAN")
+INSERT INTO dvport ("Port", "VLAN", "VI SDK UUID")
 SELECT
     n.Name,
-    n.VlanId
+    n.VlanId,
+    about.InstanceUuid
 FROM src.Network n
+CROSS JOIN (SELECT InstanceUuid FROM src.About LIMIT 1) about
 WHERE COALESCE(n.DVSwitch->>'id', '') != '';
 
 {{/* Cluster ID hash duplicates generateClusterID (inventory_builder.go); keep in sync. Guarded by TestIngestSqlite_PopulatesVCluster. */}}
-INSERT INTO vcluster ("Name", "Object ID", "DrsEnabled", "DrsDefaultVmBehavior", "DasEnabled")
+INSERT INTO vcluster ("Name", "Object ID", "DrsEnabled", "DrsDefaultVmBehavior", "DasEnabled", "VI SDK UUID")
 SELECT
     c.Name,
     'cluster-' || substring(sha256(about.InstanceUuid || ':' || COALESCE(d.Name, '') || ':' || c.Name), 1, 16),
     c.DrsEnabled,
     COALESCE(NULLIF(TRIM(c.DrsBehavior), ''), 'None'),
-    c.DasEnabled
+    c.DasEnabled,
+    (SELECT LOWER(TRIM(InstanceUuid)) FROM src.About LIMIT 1)
 FROM src.Cluster c
 LEFT JOIN src.Folder f ON c.Parent->>'id' = f.ID
 LEFT JOIN src.Datacenter d ON f.Datacenter = d.ID

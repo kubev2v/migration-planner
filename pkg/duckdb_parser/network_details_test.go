@@ -44,7 +44,7 @@ func TestIngestRvTools_NetworkDetails(t *testing.T) {
 			}
 			if withPorts {
 				sheets = append(sheets,
-					NewExcelSheet("vPort", []string{"Host", "Port Group", "Switch", "VLAN"}, []map[string]string{
+					NewExcelSheet("vPort", []string{"Host", "Port Group", "Switch", "VLAN", "VI SDK UUID"}, []map[string]string{
 						{"Host": "host-1", "Port Group": "shared", "Switch": "vSwitch0", "VLAN": "0"},
 						{"Host": "host-1", "Port Group": "shared", "Switch": "vSwitch0", "VLAN": "0"},
 						{"Host": "host-2", "Port Group": "shared", "Switch": "vSwitch0", "VLAN": "200"},
@@ -54,7 +54,7 @@ func TestIngestRvTools_NetworkDetails(t *testing.T) {
 						{"Host": "host-1", "Port Group": "blank-standard", "Switch": "same-switch", "VLAN": ""},
 						{"Host": "host-2", "Port Group": "management", "Switch": "dvs-1", "VLAN": "200"},
 					}),
-					NewExcelSheet("dvPort", []string{"Port", "Switch", "VLAN"}, []map[string]string{
+					NewExcelSheet("dvPort", []string{"Port", "Switch", "VLAN", "VI SDK UUID"}, []map[string]string{
 						{"Port": "shared", "Switch": "dvs-1", "VLAN": "10-20,30-40"},
 						{"Port": "shared", "Switch": "dvs-2", "VLAN": "300"},
 						{"Port": "management", "Switch": "dvs-1", "VLAN": "100"},
@@ -66,10 +66,24 @@ func TestIngestRvTools_NetworkDetails(t *testing.T) {
 						{"Port": "blank-standard", "Switch": "same-switch", "VLAN": "70"},
 					}),
 				)
+				// Port sheets carry their own UUID, independently of vInfo.
+				for _, sheet := range sheets[2:] {
+					for _, row := range sheet.Rows {
+						row["VI SDK UUID"] = "vc-ports"
+					}
+				}
 			}
 			result, err := parser.IngestRvTools(ctx, createTestExcel(t, sheets...))
 			require.NoError(t, err)
 			require.True(t, result.IsValid(), "%+v", result.Errors)
+			if withPorts {
+				for table, want := range map[string]int{"vport": 8, "dvport": 9} {
+					var count int
+					err := parser.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table+` WHERE "VI SDK UUID" = 'vc-ports'`).Scan(&count)
+					require.NoError(t, err)
+					assert.Equal(t, want, count, "%s must retain the source vCenter UUID", table)
+				}
+			}
 			got, err := parser.VMs(ctx, Filters{}, Options{})
 			require.NoError(t, err)
 			require.Len(t, got, 2)
@@ -174,6 +188,10 @@ func TestIngestSqlite_NetworkDetails(t *testing.T) {
 			require.NoError(t, err)
 			result, err := parser.IngestSqlite(ctx, sqlitePath)
 			require.NoError(t, err)
+			var portCount int
+			err = parser.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM dvport WHERE "VI SDK UUID" = 'vc-1'`).Scan(&portCount)
+			require.NoError(t, err)
+			assert.Equal(t, 2, portCount, "distributed ports must retain the source vCenter UUID")
 			if hostNetwork == "missing-host" {
 				require.Len(t, result.Errors, 1)
 				require.Equal(t, CodeMissingCluster, result.Errors[0].Code)
