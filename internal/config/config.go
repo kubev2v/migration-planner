@@ -15,7 +15,6 @@ type Config struct {
 }
 
 type dbConfig struct {
-	Type     string `envconfig:"DB_TYPE" default:"pgsql"`
 	Hostname string `envconfig:"DB_HOST" default:"localhost"`
 	Port     string `envconfig:"DB_PORT" default:"5432"`
 	Name     string `envconfig:"DB_NAME" default:"planner"`
