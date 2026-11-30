@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -15,7 +16,6 @@ import (
 	apiclient "github.com/kubev2v/migration-planner/internal/api/client"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
-	"github.com/thoas/go-funk"
 	"sigs.k8s.io/yaml"
 )
 
@@ -84,7 +84,7 @@ func (o *GetOptions) Validate(args []string) error {
 		return err
 	}
 
-	if len(o.Output) > 0 && !funk.Contains(legalOutputTypes, o.Output) {
+	if len(o.Output) > 0 && !slices.Contains(legalOutputTypes, o.Output) {
 		return fmt.Errorf("output format must be one of %s", strings.Join(legalOutputTypes, ", "))
 	}
 

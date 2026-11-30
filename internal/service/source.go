@@ -61,7 +61,7 @@ func (s *SourceService) GetSourceDownloadURL(ctx context.Context, id uuid.UUID, 
 		return "", time.Time{}, err
 	}
 
-	return url, time.Time(*expireAt), err
+	return url, expireAt, err
 }
 
 // ensureAgentToken generates and stores the agent JWT if it's missing or near expiration.
