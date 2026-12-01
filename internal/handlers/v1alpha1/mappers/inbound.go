@@ -6,13 +6,12 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/kubev2v/migration-planner/internal/service"
-
 	"github.com/google/uuid"
-
-	"github.com/kubev2v/migration-planner/api/v1alpha1"
 	"github.com/kubev2v/migration-planner/internal/auth"
 	"github.com/kubev2v/migration-planner/internal/model"
+	"github.com/kubev2v/migration-planner/internal/service"
+
+	"github.com/kubev2v/migration-planner/api/v1alpha1"
 	"github.com/kubev2v/migration-planner/internal/service/mappers"
 	store "github.com/kubev2v/migration-planner/internal/store/model"
 	"github.com/kubev2v/migration-planner/internal/util"
@@ -305,12 +304,6 @@ func EnhancementDataAPIToModel(assessmentID uuid.UUID, data v1alpha1.Enhancement
 	}
 
 	return model, nil
-}
-
-func InventoryToForm(inventory v1alpha1.Inventory) mappers.InventoryForm {
-	return mappers.InventoryForm{
-		Data: inventory,
-	}
 }
 
 type manualCountInput struct {

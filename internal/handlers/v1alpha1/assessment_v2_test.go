@@ -87,6 +87,7 @@ var _ = Describe("assessment v2 handler", func() {
 
 		assessment := &model2.Assessment{
 			ID:                uuid.New(),
+			Name:              "test-assessment",
 			SourceType:        sourceType,
 			MainInventory:     main,
 			SubsetInventories: subset,
@@ -96,7 +97,10 @@ var _ = Describe("assessment v2 handler", func() {
 		response, err := handler.GetAssessmentV2(context.Background(), server.GetAssessmentV2RequestObject{Id: assessment.ID})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(response).To(BeAssignableToTypeOf(server.GetAssessmentV2200JSONResponse{}))
-		return response.(server.GetAssessmentV2200JSONResponse)
+		result := response.(server.GetAssessmentV2200JSONResponse)
+		Expect(result.Id).To(HaveValue(Equal(assessment.ID)))
+		Expect(result.Name).To(HaveValue(Equal("test-assessment")))
+		return result
 	}
 
 	Context("ListAssessmentsV2", func() {
@@ -207,6 +211,8 @@ var _ = Describe("assessment v2 handler", func() {
 				}
 
 				if success, ok := response.(server.UpdateAssessmentV2200JSONResponse); ok {
+					Expect(success.Id).To(HaveValue(Equal(assessment.ID)))
+					Expect(success.Name).To(HaveValue(Equal(name)))
 					Expect(success.Data.Id).To(Equal(vcenterID1.String()))
 					Expect(success.Data.Data.Vms.Total).To(Equal(30))
 					Expect(success.Vcenters).To(ConsistOf(HaveField("Id", vcenterID1.String())))
