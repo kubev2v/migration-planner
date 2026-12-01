@@ -30,12 +30,15 @@ func ToStreamerModel(inventory model.Inventory) events.Inventory {
 
 	for _, datastore := range infra.Datastores {
 		result.Data.Infra.Datastores = append(result.Data.Infra.Datastores, events.Datastore{
-			FreeCapacityGB:  datastore.FreeCapacityGB,
-			HostId:          datastore.HostId,
-			Model:           datastore.Model,
-			TotalCapacityGB: datastore.TotalCapacityGB,
-			Type:            datastore.Type,
-			Vendor:          datastore.Vendor,
+			FilesystemMajorVersion: datastore.FilesystemMajorVersion,
+			FilesystemType:         datastore.FilesystemType,
+			FreeCapacityGB:         datastore.FreeCapacityGB,
+			HostId:                 datastore.HostId,
+			Model:                  datastore.Model,
+			ProtocolType:           datastore.ProtocolType,
+			TotalCapacityGB:        datastore.TotalCapacityGB,
+			Type:                   datastore.Type,
+			Vendor:                 datastore.Vendor,
 		})
 	}
 
