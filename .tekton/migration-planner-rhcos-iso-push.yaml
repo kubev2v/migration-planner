@@ -190,10 +190,45 @@ spec:
         workspace: git-auth
       - name: netrc
         workspace: netrc
-    - name: build-container
+    - name: run-script
       params:
       - name: SOURCE_ARTIFACT
         value: $(tasks.prefetch-dependencies.results.SOURCE_ARTIFACT)
+      - name: ociStorage
+        value: $(params.output-image).run-script
+      - name: ociArtifactExpiresAfter
+        value: $(params.image-expires-after)
+      - name: SCRIPT_RUNNER_IMAGE
+        value: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      - name: SCRIPT
+        value: |
+          #!/bin/bash
+          set -euo pipefail
+          RELEASE_BRANCH=$(tr -d '[:space:]' < .github/release-config.txt)
+          if [[ ! "$RELEASE_BRANCH" =~ ^release-[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid release branch: $RELEASE_BRANCH" >&2
+            exit 1
+          fi
+          TAGS="${RELEASE_BRANCH}"
+          echo "Computed RELEASE_TAGS: $TAGS"
+          sed -i "s|ARG RELEASE_TAGS=\"\"|ARG RELEASE_TAGS=\"$TAGS\"|" "$(params.dockerfile)"
+      - name: HERMETIC
+        value: $(params.hermetic)
+      runAfter:
+      - prefetch-dependencies
+      taskRef:
+        params:
+        - name: name
+          value: run-script-oci-ta
+        - name: bundle
+          value: quay.io/konflux-ci/tekton-catalog/task-run-script-oci-ta:0.1.4@sha256:59dc97a6a9bd791c675600833c51c3af20709e3927df7fb34779b25654c1ce57
+        - name: kind
+          value: task
+        resolver: bundles
+    - name: build-container
+      params:
+      - name: SOURCE_ARTIFACT
+        value: $(tasks.run-script.results.SCRIPT_ARTIFACT)
       - name: PREFETCH_ARTIFACT
         value: $(tasks.prefetch-dependencies.results.PREFETCH_ARTIFACT)
       - name: IMAGE
@@ -228,8 +263,11 @@ spec:
       - name: BUILD_ARGS_FILES
         value:
         - $(params.build-args-file)
+      - name: ADDITIONAL_BASE_IMAGES
+        value:
+        - $(tasks.run-script.results.SCRIPT_RUNNER_IMAGE_REFERENCE)
       runAfter:
-      - prefetch-dependencies
+      - run-script
       taskRef:
         params:
         - name: name
@@ -532,6 +570,8 @@ spec:
         value: $(tasks.build-image-index.results.IMAGE_DIGEST)
       - name: ADDITIONAL_TAGS
         value: ["latest"]
+      - name: ADDITIONAL_TAGS_FROM_LABEL
+        value: konflux.additional-tags
       runAfter:
       - build-image-index
       taskRef:

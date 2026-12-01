@@ -39,6 +39,9 @@ RUN echo "Downloading OPA policies using Makefile target..." && \
 # Final runtime image
 FROM --platform=linux/amd64 registry.access.redhat.com/ubi9/ubi-minimal
 
+ARG RELEASE_TAGS=""
+LABEL konflux.additional-tags="${RELEASE_TAGS}"
+
 WORKDIR /app
 
 COPY /data /app/data/

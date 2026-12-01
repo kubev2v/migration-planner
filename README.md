@@ -50,4 +50,13 @@ VMs:
 ![Flow Diagram](doc/img/flow.svg)
 
 ## Contributing to the project
+
+Konflux API and ISO builds on pushes to `main` and `stable` publish both `latest`
+and `<release-branch>` tags. The release branch comes from the built
+commit's `.github/release-config.txt`; for example, `release-0.30` produces
+`migration-planner-api:release-0.30` and
+`migration-planner-rhcos-iso:release-0.30`. Agent e2e CI selects these tags
+using its own release configuration so both repositories use the same release
+line. The API and ISO tags update independently as their builds finish.
+
 Detailed documentation for developing and contributing to OpenShift Migration Advisor can be found in our [contribution guide](CONTRIBUTING.md).
