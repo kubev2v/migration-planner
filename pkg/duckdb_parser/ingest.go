@@ -25,9 +25,9 @@ var criticalStmtPatterns = []string{
 
 // isCriticalStatement checks if a statement matches any critical pattern.
 func isCriticalStatement(stmt string) bool {
-	upperStmt := strings.ToUpper(stmt)
+	upperStmt := strings.ToUpper(strings.TrimSpace(stmt))
 	for _, pattern := range criticalStmtPatterns {
-		if strings.Contains(upperStmt, strings.ToUpper(pattern)) {
+		if strings.HasPrefix(upperStmt, strings.ToUpper(pattern)) {
 			return true
 		}
 	}
@@ -51,6 +51,7 @@ func (p *Parser) IngestRvTools(ctx context.Context, excelFile string) (Validatio
 		}
 		args = []any{string(data)}
 	}
+
 	query, err := p.builder.IngestRvtoolsQuery(excelFile, len(metadata) > 0)
 	if err != nil {
 		return ValidationResult{}, fmt.Errorf("building rvtools ingestion query: %w", err)
