@@ -151,4 +151,14 @@ network_host_interfaces AS (
     )
     WHERE host_id IS NOT NULL
     GROUP BY host_id
+),
+network_physical_nic_connections AS (
+    SELECT DISTINCT "Host ID", "NIC", "Switch", "Switch ID", "Switch Type",
+        "Uplink", "Uplink Port Key", "Uplink Port Group Key"
+    FROM physical_nic_connections
+),
+network_host_network_policies AS (
+    SELECT DISTINCT "Host ID", "Switch", "Switch ID", "Switch Type",
+        "Port Group", "Port Group ID", "Teaming", "LACP"
+    FROM host_network_policies
 )
