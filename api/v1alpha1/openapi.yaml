@@ -1365,6 +1365,46 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
   /api/v2/assessments:
+    head:
+      tags:
+        - assessment
+      operationId: checkAssessmentName
+      description: Check whether the requested assessment name is available to the caller.
+      parameters:
+        - name: name
+          in: query
+          description: Requested assessment name
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: Name is available
+        "400":
+          description: Invalid name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Name is already in use
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Internal Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
     get:
       tags:
         - assessment
@@ -1481,6 +1521,248 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: NotFound
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      tags:
+        - assessment
+      operationId: startAssessmentTransaction
+      description: > 
+        Stage the first RVTools file for an assessment update. 
+        If a transaction is already open for the assessment, stage the file there and return the existing transaction ID.
+      parameters:
+        - name: id
+          in: path
+          description: ID of the assessment
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: RVTools spreadsheet to stage
+      responses:
+        "200":
+          description: File staged in an existing transaction
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssessmentTransaction"
+        "201":
+          description: File staged in a new transaction
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssessmentTransaction"
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: NotFound
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v2/assessments/{id}/transactions/{tx_id}:
+    parameters:
+      - name: id
+        in: path
+        description: ID of the assessment
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: tx_id
+        in: path
+        description: ID of the open transaction
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags:
+        - assessment
+      operationId: getAssessmentTransaction
+      description: Get existing transaction by id.
+      responses:
+        "200":
+          description: Transaction details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssessmentTransaction"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: NotFound
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      tags:
+        - assessment
+      operationId: uploadAssessmentTransactionFile
+      description: Stage an additional RVTools file in the open transaction.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: RVTools spreadsheet to stage
+      responses:
+        "204":
+          description: File staged
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: NotFound
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      tags:
+        - assessment
+      operationId: commitAssessmentTransaction
+      description: Publish the staged inventories by creating or updating the assessment.
+      responses:
+        "200":
+          description: Transaction committed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssessmentV2"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: NotFound
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      tags:
+        - assessment
+      operationId: rollbackAssessmentTransaction
+      description: Discard the staged inventories and close the transaction.
+      responses:
+        "204":
+          description: Transaction rolled back
         "401":
           description: Unauthorized
           content:
@@ -1666,7 +1948,12 @@ paths:
     post:
       tags:
         - job
-      description: Create an assessment from RVTools file asynchronously
+      description: >
+        Stage the first RVTools file for a new assessment. If an open create
+        transaction already uses the requested name in the caller's scope,
+        return that transaction. The assessment is published on commit.
+        The existing asynchronous job response remains available during
+        the transition to this workflow.
       operationId: createRVToolsAssessmentV2
       requestBody:
         content:
@@ -1675,12 +1962,18 @@ paths:
               $ref: "#/components/schemas/AssessmentRvtoolsForm"
         required: true
       responses:
-        "202":
-          description: Accepted - Job created
+        "200":
+          description: File staged in an existing transaction
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Job"
+                $ref: "#/components/schemas/AssessmentTransaction"
+        "201":
+          description: File staged in a new transaction
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssessmentTransaction"
         "400":
           description: Bad Request
           content:
@@ -1701,6 +1994,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "404":
           description: NotFound
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: A published assessment already uses the name
           content:
             application/json:
               schema:
@@ -3991,6 +4290,41 @@ components:
       required:
         - name
         - sourceType
+
+    AssessmentTransaction:
+      type: object
+      description: >
+        An open assessment transaction whose staged inventories expire after 30 minutes.
+        The job represent the last job triggered to process the uploaded file.
+      required:
+        - assessment_id
+        - tx_id
+        - job
+      properties:
+        assessment_id:
+          type: string
+          format: uuid
+          description: ID of the assessment, reserved until commit for a new assessment
+        tx_id:
+          type: string
+          format: uuid
+          description: ID of the open transaction
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransactionFile"
+
+    TransactionFile:
+      type: object
+      required:
+        - filename
+        - job
+      properties:
+        filename:
+          type: string
+          description: Original upload filename.
+        job:
+          $ref: "#/components/schemas/Job"
 
     AssessmentRvtoolsForm:
       type: object

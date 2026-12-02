@@ -7,6 +7,13 @@ import (
 	"github.com/google/uuid"
 )
 
+type AssessmentOperation string
+
+const (
+	AssessmentCreate AssessmentOperation = "create"
+	AssessmentUpdate AssessmentOperation = "update"
+)
+
 // Assessment is the service-layer domain representation of an assessment
 type Assessment struct {
 	ID                uuid.UUID
@@ -78,6 +85,25 @@ type AssessmentInventory struct {
 	Version         uint
 	Inventory       Inventory
 	AssessmentID    uuid.UUID
+}
+
+type AssessmentTransaction struct {
+	ID             uuid.UUID
+	AssessmentID   uuid.UUID
+	AssessmentName string
+	OrgID          string
+	Username       string
+	FirstName      string
+	LastName       string
+	Operation      AssessmentOperation
+	CreatedAt      time.Time
+	ExpiresAt      time.Time
+	Inventories    []AssessmentInventory
+}
+
+type CreateTransactionResponse struct {
+	Transaction        AssessmentTransaction
+	IsTransactionExist bool
 }
 
 // NewAssessmentInventory builds a snapshot and derives its resource counts.

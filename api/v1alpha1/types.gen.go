@@ -428,6 +428,16 @@ type AssessmentSubsetInventory struct {
 	VmsCount  int                `json:"vmsCount"`
 }
 
+// AssessmentTransaction An open assessment transaction whose staged inventories expire after 30 minutes. The job represent the last job triggered to process the uploaded file.
+type AssessmentTransaction struct {
+	// AssessmentId ID of the assessment, reserved until commit for a new assessment
+	AssessmentId openapi_types.UUID `json:"assessment_id"`
+	Files        *[]TransactionFile `json:"files,omitempty"`
+
+	// TxId ID of the open transaction
+	TxId openapi_types.UUID `json:"tx_id"`
+}
+
 // AssessmentUpdate Update form of the assessment.
 type AssessmentUpdate struct {
 	// Name Name of the assessment
@@ -1673,6 +1683,15 @@ type SubResource struct {
 	Id string `json:"id"`
 }
 
+// TransactionFile defines model for TransactionFile.
+type TransactionFile struct {
+	// Filename Original upload filename.
+	Filename string `json:"filename"`
+
+	// Job Background job for async assessment creation
+	Job Job `json:"job"`
+}
+
 // UpdateInventory defines model for UpdateInventory.
 type UpdateInventory struct {
 	AgentId   openapi_types.UUID `json:"agentId"`
@@ -1885,10 +1904,28 @@ type ListAssessmentsV2Params struct {
 	SourceType *SourceType `form:"sourceType,omitempty" json:"sourceType,omitempty"`
 }
 
+// CheckAssessmentNameParams defines parameters for CheckAssessmentName.
+type CheckAssessmentNameParams struct {
+	// Name Requested assessment name
+	Name string `form:"name" json:"name"`
+}
+
+// StartAssessmentTransactionMultipartBody defines parameters for StartAssessmentTransaction.
+type StartAssessmentTransactionMultipartBody struct {
+	// File RVTools spreadsheet to stage
+	File openapi_types.File `json:"file"`
+}
+
 // UploadRvtoolsToAssessmentMultipartBody defines parameters for UploadRvtoolsToAssessment.
 type UploadRvtoolsToAssessmentMultipartBody struct {
 	// File Rvtools extending the exising assessment
 	File openapi_types.File `json:"file" validate:"required"`
+}
+
+// UploadAssessmentTransactionFileMultipartBody defines parameters for UploadAssessmentTransactionFile.
+type UploadAssessmentTransactionFileMultipartBody struct {
+	// File RVTools spreadsheet to stage
+	File openapi_types.File `json:"file"`
 }
 
 // CreateAssessmentJSONRequestBody defines body for CreateAssessment for application/json ContentType.
@@ -1954,5 +1991,11 @@ type CreateRVToolsAssessmentV2MultipartRequestBody = AssessmentRvtoolsForm
 // UpdateAssessmentV2JSONRequestBody defines body for UpdateAssessmentV2 for application/json ContentType.
 type UpdateAssessmentV2JSONRequestBody = AssessmentUpdate
 
+// StartAssessmentTransactionMultipartRequestBody defines body for StartAssessmentTransaction for multipart/form-data ContentType.
+type StartAssessmentTransactionMultipartRequestBody StartAssessmentTransactionMultipartBody
+
 // UploadRvtoolsToAssessmentMultipartRequestBody defines body for UploadRvtoolsToAssessment for multipart/form-data ContentType.
 type UploadRvtoolsToAssessmentMultipartRequestBody UploadRvtoolsToAssessmentMultipartBody
+
+// UploadAssessmentTransactionFileMultipartRequestBody defines body for UploadAssessmentTransactionFile for multipart/form-data ContentType.
+type UploadAssessmentTransactionFileMultipartRequestBody UploadAssessmentTransactionFileMultipartBody

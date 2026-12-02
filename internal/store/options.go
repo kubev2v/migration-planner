@@ -10,6 +10,19 @@ type BaseQuerier struct {
 	QueryFn []func(tx *gorm.DB) *gorm.DB
 }
 
+type JobQueryFilter BaseQuerier
+
+func NewJobQueryFilter() *JobQueryFilter {
+	return &JobQueryFilter{}
+}
+
+func (f *JobQueryFilter) WithTransactionID(transactionID uuid.UUID) *JobQueryFilter {
+	f.QueryFn = append(f.QueryFn, func(tx *gorm.DB) *gorm.DB {
+		return tx.Where("args->>'transaction_id' = ?", transactionID.String())
+	})
+	return f
+}
+
 type RelationsQueryFilter BaseQuerier
 
 func NewRelationsQueryFilter() *RelationsQueryFilter {
@@ -160,6 +173,38 @@ type AssessmentQueryFilter struct {
 	QueryFn []func(*gorm.DB) *gorm.DB
 }
 
+type AssessmentTransactionQueryFilter struct {
+	QueryFn []func(*gorm.DB) *gorm.DB
+}
+
+func NewAssessmentTransactionQueryFilter() *AssessmentTransactionQueryFilter {
+	return &AssessmentTransactionQueryFilter{}
+}
+
+func (f *AssessmentTransactionQueryFilter) WithAssessmentIDs(assessmentIDs ...uuid.UUID) *AssessmentTransactionQueryFilter {
+	if len(assessmentIDs) == 0 {
+		return f
+	}
+
+	f.QueryFn = append(f.QueryFn, func(tx *gorm.DB) *gorm.DB {
+		return tx.Where("assessment_id IN ?", assessmentIDs)
+	})
+
+	return f
+}
+
+func (f *AssessmentTransactionQueryFilter) WithAssessmentNames(assessmentNames ...string) *AssessmentTransactionQueryFilter {
+	if len(assessmentNames) == 0 {
+		return f
+	}
+
+	f.QueryFn = append(f.QueryFn, func(tx *gorm.DB) *gorm.DB {
+		return tx.Where("assessment_name IN ?", assessmentNames)
+	})
+
+	return f
+}
+
 type AssessmentQueryOptions struct {
 	QueryFn []func(*gorm.DB) *gorm.DB
 }
@@ -207,6 +252,14 @@ func (f *AssessmentQueryFilter) WithSourceType(sourceType string) *AssessmentQue
 func (f *AssessmentQueryFilter) WithSourceID(sourceID string) *AssessmentQueryFilter {
 	f.QueryFn = append(f.QueryFn, func(tx *gorm.DB) *gorm.DB {
 		return tx.Where("source_id = ?", sourceID)
+	})
+	return f
+}
+
+// Filter by exact name
+func (f *AssessmentQueryFilter) WithName(name string) *AssessmentQueryFilter {
+	f.QueryFn = append(f.QueryFn, func(tx *gorm.DB) *gorm.DB {
+		return tx.Where("name = ?", name)
 	})
 	return f
 }

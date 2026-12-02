@@ -13,7 +13,6 @@ import (
 	_ "github.com/marcboeker/go-duckdb/v2" // DuckDB driver
 	"github.com/riverqueue/river"
 
-	"github.com/kubev2v/migration-planner/internal/auth"
 	svcmodel "github.com/kubev2v/migration-planner/internal/model"
 	"github.com/kubev2v/migration-planner/internal/service"
 	"github.com/kubev2v/migration-planner/internal/service/mappers"
@@ -94,124 +93,23 @@ func (w *RVToolsWorker) Work(ctx context.Context, job *river.Job[model.RVToolsJo
 		return err
 	}
 
-	inventoryName := job.Args.Filename
+	logger.Step("creating_assessment").Log()
+	transaction, err := w.store.Transaction().Get(ctx, job.Args.TransactionID)
+	if err != nil {
+		return w.failJob(ctx, logger, job.ID, "get_transaction", err, "failed to get transaction")
+	}
 
-	switch job.Args.OperationType {
-	case model.CreateOperationType:
-		logger.Step("creating_assessment").Log()
-		assessmentID := uuid.New()
+	inv := svcmodel.NewAssessmentInventory(uuid.New(), transaction.AssessmentID, job.Args.Filename, svcmodel.InventoryVersionV2, true, *result)
 
-		assessmentInv := svcmodel.NewAssessmentInventory(
-			uuid.New(), assessmentID, inventoryName,
-			svcmodel.InventoryVersionV2, false, *result,
-		)
-
-		// The initial aggregate is the same inventory as its first vCenter subset.
-		subsetInv := assessmentInv
-		subsetInv.ID = uuid.New()
-		subsetInv.IsSubset = true
-
-		createForm := mappers.AssessmentCreateForm{
-			ID:                assessmentID,
-			Name:              job.Args.Name,
-			OrgID:             job.Args.OrgID,
-			Username:          job.Args.Username,
-			SourceType:        "rvtools",
-			MainInventory:     assessmentInv,
-			SubsetInventories: []svcmodel.AssessmentInventory{subsetInv},
+	for _, existing := range transaction.Inventories {
+		if existing.VCenterID == inv.VCenterID {
+			inv.ID = existing.ID
+			break
 		}
-		if job.Args.FirstName != "" {
-			createForm.OwnerFirstName = &job.Args.FirstName
-		}
-		if job.Args.LastName != "" {
-			createForm.OwnerLastName = &job.Args.LastName
-		}
+	}
 
-		svcCtx := auth.NewTokenContext(ctx, auth.User{
-			Username:     job.Args.Username,
-			Organization: job.Args.OrgID,
-		})
-		createdAssessment, err := w.assessmentSvc.CreateAssessment(svcCtx, createForm)
-		if err != nil {
-			return w.failJob(ctx, logger, job.ID, "create_assessment", err, "failed to create assessment")
-		}
-
-		if err := w.updateJobStatus(ctx, job.ID, model.JobStatusCompleted, "", &createdAssessment.ID); err != nil {
-			logger.Error(err).WithString("step", "update_completed_status").Log()
-		}
-
-		logger.Success().
-			WithUUID("assessment_id", createdAssessment.ID).
-			WithString("assessment_name", createdAssessment.Name).
-			Log()
-	case model.UpdateOperationType:
-		// Add the new file as a subset inventory to the existing assessment. If a subset
-		// with the same vCenter ID already exists, update it in place. Then re-aggregate
-		// all subsets into the main inventory (is_subset=false) and persist everything
-		// in a single transaction.
-		// Assessment itself is updated to update the "update_at" field.
-		logger.Step("updating_assessment").Log()
-
-		subsetInv := svcmodel.NewAssessmentInventory(
-			uuid.New(), job.Args.AssessmentID, inventoryName,
-			svcmodel.InventoryVersionV2, true, *result,
-		)
-
-		assessment, err := w.store.Assessment().Get(ctx, job.Args.AssessmentID)
-		if err != nil {
-			return w.failJob(ctx, logger, job.ID, "get_assessment", err, "failed to get assessment")
-		}
-
-		for _, existing := range assessment.SubsetInventories {
-			if existing.IsSubset && existing.VCenterID == subsetInv.VCenterID {
-				subsetInv.ID = existing.ID
-				break
-			}
-		}
-
-		txCtx, err := w.store.NewTransactionContext(ctx)
-		if err != nil {
-			return w.failJob(ctx, logger, job.ID, "begin_transaction", err, "failed to begin transaction")
-		}
-		defer func() {
-			_, _ = store.Rollback(txCtx)
-		}()
-
-		if err := w.store.Assessment().UpsertInventories(txCtx, subsetInv); err != nil {
-			return w.failJob(ctx, logger, job.ID, "upsert_subset_inventory", err, "failed to upsert subset inventory")
-		}
-
-		svcCtx := auth.NewTokenContext(txCtx, auth.User{
-			Username:     job.Args.Username,
-			Organization: job.Args.OrgID,
-		})
-
-		mainInv, err := w.assessmentSvc.AggregateInventories(svcCtx, job.Args.AssessmentID)
-		if err != nil {
-			return w.failJob(ctx, logger, job.ID, "aggregate_inventories", err, "failed to aggregate inventories")
-		}
-
-		if err := w.store.Assessment().UpsertInventories(txCtx, mainInv); err != nil {
-			return w.failJob(ctx, logger, job.ID, "upsert_main_inventory", err, "failed to upsert main inventory")
-		}
-
-		if _, err := w.store.Assessment().Update(txCtx, job.Args.AssessmentID, &assessment.Name, nil); err != nil {
-			return w.failJob(ctx, logger, job.ID, "update_assessment_timestamp", err, "failed to update assessment")
-		}
-
-		if _, err := store.Commit(txCtx); err != nil {
-			return w.failJob(ctx, logger, job.ID, "commit_transaction", err, "failed to commit transaction")
-		}
-
-		if err := w.updateJobStatus(ctx, job.ID, model.JobStatusCompleted, "", &job.Args.AssessmentID); err != nil {
-			logger.Error(err).WithString("step", "update_completed_status").Log()
-		}
-
-		logger.Success().
-			WithUUID("assessment_id", job.Args.AssessmentID).
-			Log()
-	default:
-		return w.failJob(ctx, logger, job.ID, "parse_files", fmt.Errorf("invalid operation type"), "invalid operation type")
+	if err = w.store.Transaction().UpsertInventories(ctx, job.Args.TransactionID, inv); err != nil {
+		return w.failJob(ctx, logger, job.ID, "upsert_inventory", err, "failed to upsert inventory")
 	}
 
 	return nil

@@ -11,6 +11,7 @@ type ServiceHandler struct {
 	partnerSrv         service.PartnerServicer
 	accountsSrv        service.AccountsServicer
 	enhancementDataSrv service.AssessmentEnhancementDataServicer
+	transactionSrv     service.AssessmentTransactionServicer
 }
 
 func NewServiceHandler(
@@ -33,4 +34,10 @@ func NewServiceHandler(
 		partnerSrv:         partner,
 		enhancementDataSrv: enhancementData,
 	}
+}
+
+func (h *ServiceHandler) WithTransactionService(transaction service.AssessmentTransactionServicer) *ServiceHandler {
+	// Todo: either move everything to work with this pattern or change it to the legacy way
+	h.transactionSrv = transaction
+	return h
 }

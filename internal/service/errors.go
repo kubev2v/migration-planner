@@ -79,6 +79,10 @@ func NewErrAssessmentNotFound(id uuid.UUID) *ErrResourceNotFound {
 	return NewErrResourceNotFound(id, "assessment")
 }
 
+func NewErrTransactionNotFound(id uuid.UUID) *ErrResourceNotFound {
+	return NewErrResourceNotFound(id, "transaction")
+}
+
 func NewErrClusterNotFound(clusterID string, assessmentID uuid.UUID) *ErrResourceNotFound {
 	return &ErrResourceNotFound{fmt.Errorf("cluster %s not found in assessment %s", clusterID, assessmentID)}
 }
@@ -133,6 +137,10 @@ func NewErrMemberExistsInAnotherGroup(username string) *ErrDuplicateKey {
 
 func NewErrAssessmentDuplicateName(name string) *ErrDuplicateKey {
 	return NewErrDuplicateKey("assessment", name)
+}
+
+func NewErrTransactionDuplicateName(name string) *ErrDuplicateKey {
+	return &ErrDuplicateKey{fmt.Errorf("transaction with assessment name: %s already exist", name)}
 }
 
 func NewErrSourceDuplicateName(name string) *ErrDuplicateKey {

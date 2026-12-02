@@ -284,16 +284,18 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	s.jobsClient = jobsClient
 
+	jobSvc := service.NewJobService(s.store, s.jobsClient.RiverClient, s.jobsClient.Queue)
+
 	h := handlers.NewServiceHandler(
 		service.NewSourceService(s.store, s.opaValidator),
 		assessmentSvc,
-		service.NewJobService(s.store, s.jobsClient.RiverClient, s.jobsClient.Queue),
+		jobSvc,
 		eventwrap.NewEventSizerService(service.NewSizerService(sizerClient, s.store), s.store),
 		eventwrap.NewEventEstimationService(service.NewEstimationService(s.store), s.store),
 		partnerSvc,
 		accountsSvc,
 		enhancementDataSvc,
-	)
+	).WithTransactionService(service.NewAssessmentTransactionService(assessmentSvc, jobSvc, s.store))
 
 	server.HandlerFromMux(server.NewStrictHandler(h, nil), router)
 	srv := http.Server{Addr: s.cfg.Service.Address, Handler: router}
