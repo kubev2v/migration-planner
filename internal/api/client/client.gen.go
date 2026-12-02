@@ -204,6 +204,9 @@ type ClientInterface interface {
 	// ListAssessmentsV2 request
 	ListAssessmentsV2(ctx context.Context, params *ListAssessmentsV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// CheckAssessmentName request
+	CheckAssessmentName(ctx context.Context, params *CheckAssessmentNameParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateAssessmentWithBody request with any body
 	CreateAssessmentWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -228,6 +231,9 @@ type ClientInterface interface {
 	UpdateAssessmentV2WithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateAssessmentV2(ctx context.Context, id openapi_types.UUID, body UpdateAssessmentV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartAssessmentTransactionWithBody request with any body
+	StartAssessmentTransactionWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CalculateAssessmentClusterRequirementsWithBody request with any body
 	CalculateAssessmentClusterRequirementsWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -260,14 +266,23 @@ type ClientInterface interface {
 
 	CalculateMigrationEstimationByComplexity(ctx context.Context, id openapi_types.UUID, body CalculateMigrationEstimationByComplexityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UploadRvtoolsToAssessmentWithBody request with any body
-	UploadRvtoolsToAssessmentWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
 	// UnshareAssessment request
 	UnshareAssessment(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ShareAssessment request
 	ShareAssessment(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RollbackAssessmentTransaction request
+	RollbackAssessmentTransaction(ctx context.Context, id openapi_types.UUID, txId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAssessmentTransaction request
+	GetAssessmentTransaction(ctx context.Context, id openapi_types.UUID, txId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CommitAssessmentTransaction request
+	CommitAssessmentTransaction(ctx context.Context, id openapi_types.UUID, txId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UploadAssessmentTransactionFileWithBody request with any body
+	UploadAssessmentTransactionFileWithBody(ctx context.Context, id openapi_types.UUID, txId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteVCenter request
 	DeleteVCenter(ctx context.Context, id openapi_types.UUID, vid openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -774,6 +789,18 @@ func (c *Client) ListAssessmentsV2(ctx context.Context, params *ListAssessmentsV
 	return c.Client.Do(req)
 }
 
+func (c *Client) CheckAssessmentName(ctx context.Context, params *CheckAssessmentNameParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCheckAssessmentNameRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) CreateAssessmentWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateAssessmentRequestWithBody(c.Server, contentType, body)
 	if err != nil {
@@ -872,6 +899,18 @@ func (c *Client) UpdateAssessmentV2WithBody(ctx context.Context, id openapi_type
 
 func (c *Client) UpdateAssessmentV2(ctx context.Context, id openapi_types.UUID, body UpdateAssessmentV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateAssessmentV2Request(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) StartAssessmentTransactionWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartAssessmentTransactionRequestWithBody(c.Server, id, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1026,18 +1065,6 @@ func (c *Client) CalculateMigrationEstimationByComplexity(ctx context.Context, i
 	return c.Client.Do(req)
 }
 
-func (c *Client) UploadRvtoolsToAssessmentWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewUploadRvtoolsToAssessmentRequestWithBody(c.Server, id, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
 func (c *Client) UnshareAssessment(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUnshareAssessmentRequest(c.Server, id)
 	if err != nil {
@@ -1052,6 +1079,54 @@ func (c *Client) UnshareAssessment(ctx context.Context, id openapi_types.UUID, r
 
 func (c *Client) ShareAssessment(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewShareAssessmentRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RollbackAssessmentTransaction(ctx context.Context, id openapi_types.UUID, txId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRollbackAssessmentTransactionRequest(c.Server, id, txId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetAssessmentTransaction(ctx context.Context, id openapi_types.UUID, txId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAssessmentTransactionRequest(c.Server, id, txId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CommitAssessmentTransaction(ctx context.Context, id openapi_types.UUID, txId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCommitAssessmentTransactionRequest(c.Server, id, txId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UploadAssessmentTransactionFileWithBody(ctx context.Context, id openapi_types.UUID, txId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUploadAssessmentTransactionFileRequestWithBody(c.Server, id, txId, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2331,6 +2406,51 @@ func NewListAssessmentsV2Request(server string, params *ListAssessmentsV2Params)
 	return req, nil
 }
 
+// NewCheckAssessmentNameRequest generates requests for CheckAssessmentName
+func NewCheckAssessmentNameRequest(server string, params *CheckAssessmentNameParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v2/assessments")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if queryFrag, err := runtime.StyleParamWithLocation("form", true, "name", runtime.ParamLocationQuery, params.Name); err != nil {
+			return nil, err
+		} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+			return nil, err
+		} else {
+			for k, v := range parsed {
+				for _, v2 := range v {
+					queryValues.Add(k, v2)
+				}
+			}
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("HEAD", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewCreateAssessmentRequest calls the generic CreateAssessment builder with application/json body
 func NewCreateAssessmentRequest(server string, body CreateAssessmentJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -2574,6 +2694,42 @@ func NewUpdateAssessmentV2RequestWithBody(server string, id openapi_types.UUID, 
 	}
 
 	req, err := http.NewRequest("PATCH", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewStartAssessmentTransactionRequestWithBody generates requests for StartAssessmentTransaction with any type of body
+func NewStartAssessmentTransactionRequestWithBody(server string, id openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v2/assessments/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -2904,42 +3060,6 @@ func NewCalculateMigrationEstimationByComplexityRequestWithBody(server string, i
 	return req, nil
 }
 
-// NewUploadRvtoolsToAssessmentRequestWithBody generates requests for UploadRvtoolsToAssessment with any type of body
-func NewUploadRvtoolsToAssessmentRequestWithBody(server string, id openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/api/v2/assessments/%s/rvtools", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest("PUT", queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
 // NewUnshareAssessmentRequest generates requests for UnshareAssessment
 func NewUnshareAssessmentRequest(server string, id openapi_types.UUID) (*http.Request, error) {
 	var err error
@@ -3004,6 +3124,172 @@ func NewShareAssessmentRequest(server string, id openapi_types.UUID) (*http.Requ
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewRollbackAssessmentTransactionRequest generates requests for RollbackAssessmentTransaction
+func NewRollbackAssessmentTransactionRequest(server string, id openapi_types.UUID, txId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "tx_id", runtime.ParamLocationPath, txId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v2/assessments/%s/transactions/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetAssessmentTransactionRequest generates requests for GetAssessmentTransaction
+func NewGetAssessmentTransactionRequest(server string, id openapi_types.UUID, txId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "tx_id", runtime.ParamLocationPath, txId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v2/assessments/%s/transactions/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCommitAssessmentTransactionRequest generates requests for CommitAssessmentTransaction
+func NewCommitAssessmentTransactionRequest(server string, id openapi_types.UUID, txId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "tx_id", runtime.ParamLocationPath, txId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v2/assessments/%s/transactions/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUploadAssessmentTransactionFileRequestWithBody generates requests for UploadAssessmentTransactionFile with any type of body
+func NewUploadAssessmentTransactionFileRequestWithBody(server string, id openapi_types.UUID, txId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "tx_id", runtime.ParamLocationPath, txId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v2/assessments/%s/transactions/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -3321,6 +3607,9 @@ type ClientWithResponsesInterface interface {
 	// ListAssessmentsV2WithResponse request
 	ListAssessmentsV2WithResponse(ctx context.Context, params *ListAssessmentsV2Params, reqEditors ...RequestEditorFn) (*ListAssessmentsV2Response, error)
 
+	// CheckAssessmentNameWithResponse request
+	CheckAssessmentNameWithResponse(ctx context.Context, params *CheckAssessmentNameParams, reqEditors ...RequestEditorFn) (*CheckAssessmentNameResponse, error)
+
 	// CreateAssessmentWithBodyWithResponse request with any body
 	CreateAssessmentWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAssessmentResponse, error)
 
@@ -3345,6 +3634,9 @@ type ClientWithResponsesInterface interface {
 	UpdateAssessmentV2WithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAssessmentV2Response, error)
 
 	UpdateAssessmentV2WithResponse(ctx context.Context, id openapi_types.UUID, body UpdateAssessmentV2JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAssessmentV2Response, error)
+
+	// StartAssessmentTransactionWithBodyWithResponse request with any body
+	StartAssessmentTransactionWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartAssessmentTransactionResponse, error)
 
 	// CalculateAssessmentClusterRequirementsWithBodyWithResponse request with any body
 	CalculateAssessmentClusterRequirementsWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CalculateAssessmentClusterRequirementsResponse, error)
@@ -3377,14 +3669,23 @@ type ClientWithResponsesInterface interface {
 
 	CalculateMigrationEstimationByComplexityWithResponse(ctx context.Context, id openapi_types.UUID, body CalculateMigrationEstimationByComplexityJSONRequestBody, reqEditors ...RequestEditorFn) (*CalculateMigrationEstimationByComplexityResponse, error)
 
-	// UploadRvtoolsToAssessmentWithBodyWithResponse request with any body
-	UploadRvtoolsToAssessmentWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadRvtoolsToAssessmentResponse, error)
-
 	// UnshareAssessmentWithResponse request
 	UnshareAssessmentWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*UnshareAssessmentResponse, error)
 
 	// ShareAssessmentWithResponse request
 	ShareAssessmentWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*ShareAssessmentResponse, error)
+
+	// RollbackAssessmentTransactionWithResponse request
+	RollbackAssessmentTransactionWithResponse(ctx context.Context, id openapi_types.UUID, txId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RollbackAssessmentTransactionResponse, error)
+
+	// GetAssessmentTransactionWithResponse request
+	GetAssessmentTransactionWithResponse(ctx context.Context, id openapi_types.UUID, txId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetAssessmentTransactionResponse, error)
+
+	// CommitAssessmentTransactionWithResponse request
+	CommitAssessmentTransactionWithResponse(ctx context.Context, id openapi_types.UUID, txId openapi_types.UUID, reqEditors ...RequestEditorFn) (*CommitAssessmentTransactionResponse, error)
+
+	// UploadAssessmentTransactionFileWithBodyWithResponse request with any body
+	UploadAssessmentTransactionFileWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, txId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadAssessmentTransactionFileResponse, error)
 
 	// DeleteVCenterWithResponse request
 	DeleteVCenterWithResponse(ctx context.Context, id openapi_types.UUID, vid openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteVCenterResponse, error)
@@ -4195,6 +4496,31 @@ func (r ListAssessmentsV2Response) StatusCode() int {
 	return 0
 }
 
+type CheckAssessmentNameResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON400      *Error
+	JSON401      *Error
+	JSON409      *Error
+	JSON500      *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r CheckAssessmentNameResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CheckAssessmentNameResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type CreateAssessmentResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -4278,11 +4604,12 @@ func (r GetJobResponse) StatusCode() int {
 type CreateRVToolsAssessmentV2Response struct {
 	Body         []byte
 	HTTPResponse *http.Response
-	JSON202      *Job
+	JSON202      *AssessmentTransaction
 	JSON400      *Error
 	JSON401      *Error
 	JSON403      *Error
 	JSON404      *Error
+	JSON409      *Error
 	JSON500      *Error
 }
 
@@ -4376,6 +4703,33 @@ func (r UpdateAssessmentV2Response) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r UpdateAssessmentV2Response) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type StartAssessmentTransactionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON202      *AssessmentTransaction
+	JSON400      *Error
+	JSON401      *Error
+	JSON403      *Error
+	JSON404      *Error
+	JSON500      *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r StartAssessmentTransactionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartAssessmentTransactionResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -4571,33 +4925,6 @@ func (r CalculateMigrationEstimationByComplexityResponse) StatusCode() int {
 	return 0
 }
 
-type UploadRvtoolsToAssessmentResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON202      *Job
-	JSON400      *Error
-	JSON401      *Error
-	JSON403      *Error
-	JSON404      *Error
-	JSON500      *Error
-}
-
-// Status returns HTTPResponse.Status
-func (r UploadRvtoolsToAssessmentResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r UploadRvtoolsToAssessmentResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
 type UnshareAssessmentResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -4646,6 +4973,111 @@ func (r ShareAssessmentResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r ShareAssessmentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type RollbackAssessmentTransactionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON401      *Error
+	JSON403      *Error
+	JSON404      *Error
+	JSON500      *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r RollbackAssessmentTransactionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RollbackAssessmentTransactionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type GetAssessmentTransactionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *AssessmentTransaction
+	JSON401      *Error
+	JSON403      *Error
+	JSON404      *Error
+	JSON500      *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAssessmentTransactionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAssessmentTransactionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CommitAssessmentTransactionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *AssessmentV2
+	JSON400      *Error
+	JSON401      *Error
+	JSON403      *Error
+	JSON404      *Error
+	JSON409      *Error
+	JSON500      *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r CommitAssessmentTransactionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CommitAssessmentTransactionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UploadAssessmentTransactionFileResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON400      *Error
+	JSON401      *Error
+	JSON403      *Error
+	JSON404      *Error
+	JSON500      *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r UploadAssessmentTransactionFileResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UploadAssessmentTransactionFileResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -5109,6 +5541,15 @@ func (c *ClientWithResponses) ListAssessmentsV2WithResponse(ctx context.Context,
 	return ParseListAssessmentsV2Response(rsp)
 }
 
+// CheckAssessmentNameWithResponse request returning *CheckAssessmentNameResponse
+func (c *ClientWithResponses) CheckAssessmentNameWithResponse(ctx context.Context, params *CheckAssessmentNameParams, reqEditors ...RequestEditorFn) (*CheckAssessmentNameResponse, error) {
+	rsp, err := c.CheckAssessmentName(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCheckAssessmentNameResponse(rsp)
+}
+
 // CreateAssessmentWithBodyWithResponse request with arbitrary body returning *CreateAssessmentResponse
 func (c *ClientWithResponses) CreateAssessmentWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAssessmentResponse, error) {
 	rsp, err := c.CreateAssessmentWithBody(ctx, contentType, body, reqEditors...)
@@ -5186,6 +5627,15 @@ func (c *ClientWithResponses) UpdateAssessmentV2WithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseUpdateAssessmentV2Response(rsp)
+}
+
+// StartAssessmentTransactionWithBodyWithResponse request with arbitrary body returning *StartAssessmentTransactionResponse
+func (c *ClientWithResponses) StartAssessmentTransactionWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartAssessmentTransactionResponse, error) {
+	rsp, err := c.StartAssessmentTransactionWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartAssessmentTransactionResponse(rsp)
 }
 
 // CalculateAssessmentClusterRequirementsWithBodyWithResponse request with arbitrary body returning *CalculateAssessmentClusterRequirementsResponse
@@ -5291,15 +5741,6 @@ func (c *ClientWithResponses) CalculateMigrationEstimationByComplexityWithRespon
 	return ParseCalculateMigrationEstimationByComplexityResponse(rsp)
 }
 
-// UploadRvtoolsToAssessmentWithBodyWithResponse request with arbitrary body returning *UploadRvtoolsToAssessmentResponse
-func (c *ClientWithResponses) UploadRvtoolsToAssessmentWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadRvtoolsToAssessmentResponse, error) {
-	rsp, err := c.UploadRvtoolsToAssessmentWithBody(ctx, id, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUploadRvtoolsToAssessmentResponse(rsp)
-}
-
 // UnshareAssessmentWithResponse request returning *UnshareAssessmentResponse
 func (c *ClientWithResponses) UnshareAssessmentWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*UnshareAssessmentResponse, error) {
 	rsp, err := c.UnshareAssessment(ctx, id, reqEditors...)
@@ -5316,6 +5757,42 @@ func (c *ClientWithResponses) ShareAssessmentWithResponse(ctx context.Context, i
 		return nil, err
 	}
 	return ParseShareAssessmentResponse(rsp)
+}
+
+// RollbackAssessmentTransactionWithResponse request returning *RollbackAssessmentTransactionResponse
+func (c *ClientWithResponses) RollbackAssessmentTransactionWithResponse(ctx context.Context, id openapi_types.UUID, txId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RollbackAssessmentTransactionResponse, error) {
+	rsp, err := c.RollbackAssessmentTransaction(ctx, id, txId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRollbackAssessmentTransactionResponse(rsp)
+}
+
+// GetAssessmentTransactionWithResponse request returning *GetAssessmentTransactionResponse
+func (c *ClientWithResponses) GetAssessmentTransactionWithResponse(ctx context.Context, id openapi_types.UUID, txId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetAssessmentTransactionResponse, error) {
+	rsp, err := c.GetAssessmentTransaction(ctx, id, txId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAssessmentTransactionResponse(rsp)
+}
+
+// CommitAssessmentTransactionWithResponse request returning *CommitAssessmentTransactionResponse
+func (c *ClientWithResponses) CommitAssessmentTransactionWithResponse(ctx context.Context, id openapi_types.UUID, txId openapi_types.UUID, reqEditors ...RequestEditorFn) (*CommitAssessmentTransactionResponse, error) {
+	rsp, err := c.CommitAssessmentTransaction(ctx, id, txId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCommitAssessmentTransactionResponse(rsp)
+}
+
+// UploadAssessmentTransactionFileWithBodyWithResponse request with arbitrary body returning *UploadAssessmentTransactionFileResponse
+func (c *ClientWithResponses) UploadAssessmentTransactionFileWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, txId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadAssessmentTransactionFileResponse, error) {
+	rsp, err := c.UploadAssessmentTransactionFileWithBody(ctx, id, txId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUploadAssessmentTransactionFileResponse(rsp)
 }
 
 // DeleteVCenterWithResponse request returning *DeleteVCenterResponse
@@ -6955,6 +7432,53 @@ func ParseListAssessmentsV2Response(rsp *http.Response) (*ListAssessmentsV2Respo
 	return response, nil
 }
 
+// ParseCheckAssessmentNameResponse parses an HTTP response from a CheckAssessmentNameWithResponse call
+func ParseCheckAssessmentNameResponse(rsp *http.Response) (*CheckAssessmentNameResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CheckAssessmentNameResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseCreateAssessmentResponse parses an HTTP response from a CreateAssessmentWithResponse call
 func ParseCreateAssessmentResponse(rsp *http.Response) (*CreateAssessmentResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -7146,7 +7670,7 @@ func ParseCreateRVToolsAssessmentV2Response(rsp *http.Response) (*CreateRVToolsA
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
-		var dest Job
+		var dest AssessmentTransaction
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -7179,6 +7703,13 @@ func ParseCreateRVToolsAssessmentV2Response(rsp *http.Response) (*CreateRVToolsA
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Error
@@ -7327,6 +7858,67 @@ func ParseUpdateAssessmentV2Response(rsp *http.Response) (*UpdateAssessmentV2Res
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartAssessmentTransactionResponse parses an HTTP response from a StartAssessmentTransactionWithResponse call
+func ParseStartAssessmentTransactionResponse(rsp *http.Response) (*StartAssessmentTransactionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartAssessmentTransactionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest AssessmentTransaction
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest Error
@@ -7795,67 +8387,6 @@ func ParseCalculateMigrationEstimationByComplexityResponse(rsp *http.Response) (
 	return response, nil
 }
 
-// ParseUploadRvtoolsToAssessmentResponse parses an HTTP response from a UploadRvtoolsToAssessmentWithResponse call
-func ParseUploadRvtoolsToAssessmentResponse(rsp *http.Response) (*UploadRvtoolsToAssessmentResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &UploadRvtoolsToAssessmentResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
-		var dest Job
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON202 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON400 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON401 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON403 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON404 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON500 = &dest
-
-	}
-
-	return response, nil
-}
-
 // ParseUnshareAssessmentResponse parses an HTTP response from a UnshareAssessmentWithResponse call
 func ParseUnshareAssessmentResponse(rsp *http.Response) (*UnshareAssessmentResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -7938,6 +8469,229 @@ func ParseShareAssessmentResponse(rsp *http.Response) (*ShareAssessmentResponse,
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRollbackAssessmentTransactionResponse parses an HTTP response from a RollbackAssessmentTransactionWithResponse call
+func ParseRollbackAssessmentTransactionResponse(rsp *http.Response) (*RollbackAssessmentTransactionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RollbackAssessmentTransactionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAssessmentTransactionResponse parses an HTTP response from a GetAssessmentTransactionWithResponse call
+func ParseGetAssessmentTransactionResponse(rsp *http.Response) (*GetAssessmentTransactionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAssessmentTransactionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AssessmentTransaction
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCommitAssessmentTransactionResponse parses an HTTP response from a CommitAssessmentTransactionWithResponse call
+func ParseCommitAssessmentTransactionResponse(rsp *http.Response) (*CommitAssessmentTransactionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CommitAssessmentTransactionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AssessmentV2
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUploadAssessmentTransactionFileResponse parses an HTTP response from a UploadAssessmentTransactionFileWithResponse call
+func ParseUploadAssessmentTransactionFileResponse(rsp *http.Response) (*UploadAssessmentTransactionFileResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UploadAssessmentTransactionFileResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {

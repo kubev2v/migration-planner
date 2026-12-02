@@ -1,6 +1,7 @@
 package infra
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/kubev2v/migration-planner/test/e2e/config"
 	"go.uber.org/zap"
+	corev1 "k8s.io/api/core/v1"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -21,10 +23,12 @@ import (
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/restmapper"
 	"k8s.io/client-go/tools/clientcmd"
 	"k8s.io/client-go/tools/portforward"
+	"k8s.io/client-go/tools/remotecommand"
 	"k8s.io/client-go/transport/spdy"
 	kindcluster "sigs.k8s.io/kind/pkg/cluster"
 )
@@ -131,6 +135,37 @@ func (k *KindInfraManager) DeployPostgres() error {
 		return err
 	}
 	return k.waitForDeployment(k.cfg.PostgresDeployName)
+}
+
+// ExecPostgresQuery executes SQL in the test database and returns psql's stdout.
+func (k *KindInfraManager) ExecPostgresQuery(ctx context.Context, query string) (string, error) {
+	podName, err := k.getPodForDeployment(ctx, k.cfg.PostgresDeployName)
+	if err != nil {
+		return "", err
+	}
+
+	url := k.clientset.CoreV1().RESTClient().Post().
+		Namespace(k.cfg.Namespace).Resource("pods").Name(podName).SubResource("exec").
+		VersionedParams(&corev1.PodExecOptions{
+			Container: "postgres",
+			Command: []string{
+				"sh", "-c",
+				`PGPASSWORD="$POSTGRESQL_PASSWORD" exec psql -XAtqw -h localhost -U "$POSTGRESQL_USER" -d "$POSTGRESQL_DATABASE" -v ON_ERROR_STOP=1`,
+			},
+			Stdin: true, Stdout: true, Stderr: true,
+		}, scheme.ParameterCodec).URL()
+	executor, err := remotecommand.NewSPDYExecutor(k.restConfig, http.MethodPost, url)
+	if err != nil {
+		return "", fmt.Errorf("creating PostgreSQL pod executor: %w", err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	if err := executor.StreamWithContext(ctx, remotecommand.StreamOptions{
+		Stdin: strings.NewReader(query), Stdout: &stdout, Stderr: &stderr,
+	}); err != nil {
+		return "", fmt.Errorf("executing PostgreSQL query: %w (%s)", err, strings.TrimSpace(stderr.String()))
+	}
+	return stdout.String(), nil
 }
 
 func (k *KindInfraManager) DeployVcsim(ctx context.Context) error {
@@ -390,8 +425,7 @@ func (k *KindInfraManager) getPodForService(serviceName string) (string, error) 
 	return pods.Items[0].Name, nil
 }
 
-func (k *KindInfraManager) getPodForDeployment(deployName string) (string, error) {
-	ctx := context.Background()
+func (k *KindInfraManager) getPodForDeployment(ctx context.Context, deployName string) (string, error) {
 	deploy, err := k.clientset.AppsV1().Deployments(k.cfg.Namespace).Get(ctx, deployName, metav1.GetOptions{})
 	if err != nil {
 		return "", fmt.Errorf("getting deployment %s: %w", deployName, err)
@@ -518,7 +552,7 @@ func (k *KindInfraManager) startPortForward(name, resource string, localPort, re
 	case "service":
 		podName, err = k.getPodForService(resourceName)
 	case "deploy", "deployment":
-		podName, err = k.getPodForDeployment(resourceName)
+		podName, err = k.getPodForDeployment(context.Background(), resourceName)
 	default:
 		return fmt.Errorf("unsupported resource type %q for port-forward", resourceType)
 	}

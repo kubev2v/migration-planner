@@ -113,6 +113,9 @@ type ServerInterface interface {
 	// (GET /api/v2/assessments)
 	ListAssessmentsV2(w http.ResponseWriter, r *http.Request, params ListAssessmentsV2Params)
 
+	// (HEAD /api/v2/assessments)
+	CheckAssessmentName(w http.ResponseWriter, r *http.Request, params CheckAssessmentNameParams)
+
 	// (POST /api/v2/assessments)
 	CreateAssessment(w http.ResponseWriter, r *http.Request)
 
@@ -133,6 +136,9 @@ type ServerInterface interface {
 
 	// (PATCH /api/v2/assessments/{id})
 	UpdateAssessmentV2(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+
+	// (PUT /api/v2/assessments/{id})
+	StartAssessmentTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 
 	// (POST /api/v2/assessments/{id}/cluster-requirements)
 	CalculateAssessmentClusterRequirements(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -155,14 +161,23 @@ type ServerInterface interface {
 	// (POST /api/v2/assessments/{id}/migration-estimation/by-complexity)
 	CalculateMigrationEstimationByComplexity(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 
-	// (PUT /api/v2/assessments/{id}/rvtools)
-	UploadRvtoolsToAssessment(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
-
 	// (DELETE /api/v2/assessments/{id}/share)
 	UnshareAssessment(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 
 	// (POST /api/v2/assessments/{id}/share)
 	ShareAssessment(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+
+	// (DELETE /api/v2/assessments/{id}/transactions/{tx_id})
+	RollbackAssessmentTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, txId openapi_types.UUID)
+
+	// (GET /api/v2/assessments/{id}/transactions/{tx_id})
+	GetAssessmentTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, txId openapi_types.UUID)
+
+	// (POST /api/v2/assessments/{id}/transactions/{tx_id})
+	CommitAssessmentTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, txId openapi_types.UUID)
+
+	// (PUT /api/v2/assessments/{id}/transactions/{tx_id})
+	UploadAssessmentTransactionFile(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, txId openapi_types.UUID)
 
 	// (DELETE /api/v2/assessments/{id}/vcenters/{vid})
 	DeleteVCenter(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, vid openapi_types.UUID)
@@ -336,6 +351,11 @@ func (_ Unimplemented) ListAssessmentsV2(w http.ResponseWriter, r *http.Request,
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (HEAD /api/v2/assessments)
+func (_ Unimplemented) CheckAssessmentName(w http.ResponseWriter, r *http.Request, params CheckAssessmentNameParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (POST /api/v2/assessments)
 func (_ Unimplemented) CreateAssessment(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -368,6 +388,11 @@ func (_ Unimplemented) GetAssessmentV2(w http.ResponseWriter, r *http.Request, i
 
 // (PATCH /api/v2/assessments/{id})
 func (_ Unimplemented) UpdateAssessmentV2(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /api/v2/assessments/{id})
+func (_ Unimplemented) StartAssessmentTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -406,11 +431,6 @@ func (_ Unimplemented) CalculateMigrationEstimationByComplexity(w http.ResponseW
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// (PUT /api/v2/assessments/{id}/rvtools)
-func (_ Unimplemented) UploadRvtoolsToAssessment(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
 // (DELETE /api/v2/assessments/{id}/share)
 func (_ Unimplemented) UnshareAssessment(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -418,6 +438,26 @@ func (_ Unimplemented) UnshareAssessment(w http.ResponseWriter, r *http.Request,
 
 // (POST /api/v2/assessments/{id}/share)
 func (_ Unimplemented) ShareAssessment(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /api/v2/assessments/{id}/transactions/{tx_id})
+func (_ Unimplemented) RollbackAssessmentTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, txId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v2/assessments/{id}/transactions/{tx_id})
+func (_ Unimplemented) GetAssessmentTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, txId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v2/assessments/{id}/transactions/{tx_id})
+func (_ Unimplemented) CommitAssessmentTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, txId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /api/v2/assessments/{id}/transactions/{tx_id})
+func (_ Unimplemented) UploadAssessmentTransactionFile(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, txId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1206,6 +1246,41 @@ func (siw *ServerInterfaceWrapper) ListAssessmentsV2(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r.WithContext(ctx))
 }
 
+// CheckAssessmentName operation middleware
+func (siw *ServerInterfaceWrapper) CheckAssessmentName(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	var err error
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CheckAssessmentNameParams
+
+	// ------------- Required query parameter "name" -------------
+
+	if paramValue := r.URL.Query().Get("name"); paramValue != "" {
+
+	} else {
+		siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "name"})
+		return
+	}
+
+	err = runtime.BindQueryParameter("form", true, true, "name", r.URL.Query(), &params.Name)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckAssessmentName(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r.WithContext(ctx))
+}
+
 // CreateAssessment operation middleware
 func (siw *ServerInterfaceWrapper) CreateAssessment(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -1357,6 +1432,32 @@ func (siw *ServerInterfaceWrapper) UpdateAssessmentV2(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateAssessmentV2(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r.WithContext(ctx))
+}
+
+// StartAssessmentTransaction operation middleware
+func (siw *ServerInterfaceWrapper) StartAssessmentTransaction(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartAssessmentTransaction(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1566,32 +1667,6 @@ func (siw *ServerInterfaceWrapper) CalculateMigrationEstimationByComplexity(w ht
 	handler.ServeHTTP(w, r.WithContext(ctx))
 }
 
-// UploadRvtoolsToAssessment operation middleware
-func (siw *ServerInterfaceWrapper) UploadRvtoolsToAssessment(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-
-	var err error
-
-	// ------------- Path parameter "id" -------------
-	var id openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UploadRvtoolsToAssessment(w, r, id)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r.WithContext(ctx))
-}
-
 // UnshareAssessment operation middleware
 func (siw *ServerInterfaceWrapper) UnshareAssessment(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -1635,6 +1710,146 @@ func (siw *ServerInterfaceWrapper) ShareAssessment(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ShareAssessment(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r.WithContext(ctx))
+}
+
+// RollbackAssessmentTransaction operation middleware
+func (siw *ServerInterfaceWrapper) RollbackAssessmentTransaction(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "tx_id" -------------
+	var txId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tx_id", chi.URLParam(r, "tx_id"), &txId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tx_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RollbackAssessmentTransaction(w, r, id, txId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r.WithContext(ctx))
+}
+
+// GetAssessmentTransaction operation middleware
+func (siw *ServerInterfaceWrapper) GetAssessmentTransaction(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "tx_id" -------------
+	var txId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tx_id", chi.URLParam(r, "tx_id"), &txId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tx_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAssessmentTransaction(w, r, id, txId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r.WithContext(ctx))
+}
+
+// CommitAssessmentTransaction operation middleware
+func (siw *ServerInterfaceWrapper) CommitAssessmentTransaction(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "tx_id" -------------
+	var txId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tx_id", chi.URLParam(r, "tx_id"), &txId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tx_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CommitAssessmentTransaction(w, r, id, txId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r.WithContext(ctx))
+}
+
+// UploadAssessmentTransactionFile operation middleware
+func (siw *ServerInterfaceWrapper) UploadAssessmentTransactionFile(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "tx_id" -------------
+	var txId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tx_id", chi.URLParam(r, "tx_id"), &txId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tx_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadAssessmentTransactionFile(w, r, id, txId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1980,6 +2195,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/api/v2/assessments", wrapper.ListAssessmentsV2)
 	})
 	r.Group(func(r chi.Router) {
+		r.Head(options.BaseURL+"/api/v2/assessments", wrapper.CheckAssessmentName)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v2/assessments", wrapper.CreateAssessment)
 	})
 	r.Group(func(r chi.Router) {
@@ -1999,6 +2217,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v2/assessments/{id}", wrapper.UpdateAssessmentV2)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v2/assessments/{id}", wrapper.StartAssessmentTransaction)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v2/assessments/{id}/cluster-requirements", wrapper.CalculateAssessmentClusterRequirements)
@@ -2022,13 +2243,22 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/api/v2/assessments/{id}/migration-estimation/by-complexity", wrapper.CalculateMigrationEstimationByComplexity)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/api/v2/assessments/{id}/rvtools", wrapper.UploadRvtoolsToAssessment)
-	})
-	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v2/assessments/{id}/share", wrapper.UnshareAssessment)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v2/assessments/{id}/share", wrapper.ShareAssessment)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v2/assessments/{id}/transactions/{tx_id}", wrapper.RollbackAssessmentTransaction)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v2/assessments/{id}/transactions/{tx_id}", wrapper.GetAssessmentTransaction)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v2/assessments/{id}/transactions/{tx_id}", wrapper.CommitAssessmentTransaction)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v2/assessments/{id}/transactions/{tx_id}", wrapper.UploadAssessmentTransactionFile)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v2/assessments/{id}/vcenters/{vid}", wrapper.DeleteVCenter)
@@ -3684,6 +3914,58 @@ func (response ListAssessmentsV2500JSONResponse) VisitListAssessmentsV2Response(
 	return json.NewEncoder(w).Encode(response)
 }
 
+type CheckAssessmentNameRequestObject struct {
+	Params CheckAssessmentNameParams
+}
+
+type CheckAssessmentNameResponseObject interface {
+	VisitCheckAssessmentNameResponse(w http.ResponseWriter) error
+}
+
+type CheckAssessmentName200Response struct {
+}
+
+func (response CheckAssessmentName200Response) VisitCheckAssessmentNameResponse(w http.ResponseWriter) error {
+	w.WriteHeader(200)
+	return nil
+}
+
+type CheckAssessmentName400JSONResponse Error
+
+func (response CheckAssessmentName400JSONResponse) VisitCheckAssessmentNameResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CheckAssessmentName401JSONResponse Error
+
+func (response CheckAssessmentName401JSONResponse) VisitCheckAssessmentNameResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CheckAssessmentName409JSONResponse Error
+
+func (response CheckAssessmentName409JSONResponse) VisitCheckAssessmentNameResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CheckAssessmentName500JSONResponse Error
+
+func (response CheckAssessmentName500JSONResponse) VisitCheckAssessmentNameResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type CreateAssessmentRequestObject struct {
 	Body *CreateAssessmentJSONRequestBody
 }
@@ -3869,7 +4151,7 @@ type CreateRVToolsAssessmentV2ResponseObject interface {
 	VisitCreateRVToolsAssessmentV2Response(w http.ResponseWriter) error
 }
 
-type CreateRVToolsAssessmentV2202JSONResponse Job
+type CreateRVToolsAssessmentV2202JSONResponse AssessmentTransaction
 
 func (response CreateRVToolsAssessmentV2202JSONResponse) VisitCreateRVToolsAssessmentV2Response(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
@@ -3910,6 +4192,15 @@ type CreateRVToolsAssessmentV2404JSONResponse Error
 func (response CreateRVToolsAssessmentV2404JSONResponse) VisitCreateRVToolsAssessmentV2Response(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateRVToolsAssessmentV2409JSONResponse Error
+
+func (response CreateRVToolsAssessmentV2409JSONResponse) VisitCreateRVToolsAssessmentV2Response(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 
 	return json.NewEncoder(w).Encode(response)
 }
@@ -4095,6 +4386,69 @@ func (response UpdateAssessmentV2404JSONResponse) VisitUpdateAssessmentV2Respons
 type UpdateAssessmentV2500JSONResponse Error
 
 func (response UpdateAssessmentV2500JSONResponse) VisitUpdateAssessmentV2Response(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type StartAssessmentTransactionRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *multipart.Reader
+}
+
+type StartAssessmentTransactionResponseObject interface {
+	VisitStartAssessmentTransactionResponse(w http.ResponseWriter) error
+}
+
+type StartAssessmentTransaction202JSONResponse AssessmentTransaction
+
+func (response StartAssessmentTransaction202JSONResponse) VisitStartAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type StartAssessmentTransaction400JSONResponse Error
+
+func (response StartAssessmentTransaction400JSONResponse) VisitStartAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type StartAssessmentTransaction401JSONResponse Error
+
+func (response StartAssessmentTransaction401JSONResponse) VisitStartAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type StartAssessmentTransaction403JSONResponse Error
+
+func (response StartAssessmentTransaction403JSONResponse) VisitStartAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type StartAssessmentTransaction404JSONResponse Error
+
+func (response StartAssessmentTransaction404JSONResponse) VisitStartAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type StartAssessmentTransaction500JSONResponse Error
+
+func (response StartAssessmentTransaction500JSONResponse) VisitStartAssessmentTransactionResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(500)
 
@@ -4541,69 +4895,6 @@ func (response CalculateMigrationEstimationByComplexity500JSONResponse) VisitCal
 	return json.NewEncoder(w).Encode(response)
 }
 
-type UploadRvtoolsToAssessmentRequestObject struct {
-	Id   openapi_types.UUID `json:"id"`
-	Body *multipart.Reader
-}
-
-type UploadRvtoolsToAssessmentResponseObject interface {
-	VisitUploadRvtoolsToAssessmentResponse(w http.ResponseWriter) error
-}
-
-type UploadRvtoolsToAssessment202JSONResponse Job
-
-func (response UploadRvtoolsToAssessment202JSONResponse) VisitUploadRvtoolsToAssessmentResponse(w http.ResponseWriter) error {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(202)
-
-	return json.NewEncoder(w).Encode(response)
-}
-
-type UploadRvtoolsToAssessment400JSONResponse Error
-
-func (response UploadRvtoolsToAssessment400JSONResponse) VisitUploadRvtoolsToAssessmentResponse(w http.ResponseWriter) error {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(400)
-
-	return json.NewEncoder(w).Encode(response)
-}
-
-type UploadRvtoolsToAssessment401JSONResponse Error
-
-func (response UploadRvtoolsToAssessment401JSONResponse) VisitUploadRvtoolsToAssessmentResponse(w http.ResponseWriter) error {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(401)
-
-	return json.NewEncoder(w).Encode(response)
-}
-
-type UploadRvtoolsToAssessment403JSONResponse Error
-
-func (response UploadRvtoolsToAssessment403JSONResponse) VisitUploadRvtoolsToAssessmentResponse(w http.ResponseWriter) error {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-
-	return json.NewEncoder(w).Encode(response)
-}
-
-type UploadRvtoolsToAssessment404JSONResponse Error
-
-func (response UploadRvtoolsToAssessment404JSONResponse) VisitUploadRvtoolsToAssessmentResponse(w http.ResponseWriter) error {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-
-	return json.NewEncoder(w).Encode(response)
-}
-
-type UploadRvtoolsToAssessment500JSONResponse Error
-
-func (response UploadRvtoolsToAssessment500JSONResponse) VisitUploadRvtoolsToAssessmentResponse(w http.ResponseWriter) error {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(500)
-
-	return json.NewEncoder(w).Encode(response)
-}
-
 type UnshareAssessmentRequestObject struct {
 	Id openapi_types.UUID `json:"id"`
 }
@@ -4722,6 +5013,248 @@ func (response ShareAssessment404JSONResponse) VisitShareAssessmentResponse(w ht
 type ShareAssessment500JSONResponse Error
 
 func (response ShareAssessment500JSONResponse) VisitShareAssessmentResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RollbackAssessmentTransactionRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	TxId openapi_types.UUID `json:"tx_id"`
+}
+
+type RollbackAssessmentTransactionResponseObject interface {
+	VisitRollbackAssessmentTransactionResponse(w http.ResponseWriter) error
+}
+
+type RollbackAssessmentTransaction204Response struct {
+}
+
+func (response RollbackAssessmentTransaction204Response) VisitRollbackAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RollbackAssessmentTransaction401JSONResponse Error
+
+func (response RollbackAssessmentTransaction401JSONResponse) VisitRollbackAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RollbackAssessmentTransaction403JSONResponse Error
+
+func (response RollbackAssessmentTransaction403JSONResponse) VisitRollbackAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RollbackAssessmentTransaction404JSONResponse Error
+
+func (response RollbackAssessmentTransaction404JSONResponse) VisitRollbackAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RollbackAssessmentTransaction500JSONResponse Error
+
+func (response RollbackAssessmentTransaction500JSONResponse) VisitRollbackAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetAssessmentTransactionRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	TxId openapi_types.UUID `json:"tx_id"`
+}
+
+type GetAssessmentTransactionResponseObject interface {
+	VisitGetAssessmentTransactionResponse(w http.ResponseWriter) error
+}
+
+type GetAssessmentTransaction200JSONResponse AssessmentTransaction
+
+func (response GetAssessmentTransaction200JSONResponse) VisitGetAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetAssessmentTransaction401JSONResponse Error
+
+func (response GetAssessmentTransaction401JSONResponse) VisitGetAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetAssessmentTransaction403JSONResponse Error
+
+func (response GetAssessmentTransaction403JSONResponse) VisitGetAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetAssessmentTransaction404JSONResponse Error
+
+func (response GetAssessmentTransaction404JSONResponse) VisitGetAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetAssessmentTransaction500JSONResponse Error
+
+func (response GetAssessmentTransaction500JSONResponse) VisitGetAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CommitAssessmentTransactionRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	TxId openapi_types.UUID `json:"tx_id"`
+}
+
+type CommitAssessmentTransactionResponseObject interface {
+	VisitCommitAssessmentTransactionResponse(w http.ResponseWriter) error
+}
+
+type CommitAssessmentTransaction200JSONResponse AssessmentV2
+
+func (response CommitAssessmentTransaction200JSONResponse) VisitCommitAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CommitAssessmentTransaction400JSONResponse Error
+
+func (response CommitAssessmentTransaction400JSONResponse) VisitCommitAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CommitAssessmentTransaction401JSONResponse Error
+
+func (response CommitAssessmentTransaction401JSONResponse) VisitCommitAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CommitAssessmentTransaction403JSONResponse Error
+
+func (response CommitAssessmentTransaction403JSONResponse) VisitCommitAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CommitAssessmentTransaction404JSONResponse Error
+
+func (response CommitAssessmentTransaction404JSONResponse) VisitCommitAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CommitAssessmentTransaction409JSONResponse Error
+
+func (response CommitAssessmentTransaction409JSONResponse) VisitCommitAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CommitAssessmentTransaction500JSONResponse Error
+
+func (response CommitAssessmentTransaction500JSONResponse) VisitCommitAssessmentTransactionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UploadAssessmentTransactionFileRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	TxId openapi_types.UUID `json:"tx_id"`
+	Body *multipart.Reader
+}
+
+type UploadAssessmentTransactionFileResponseObject interface {
+	VisitUploadAssessmentTransactionFileResponse(w http.ResponseWriter) error
+}
+
+type UploadAssessmentTransactionFile204Response struct {
+}
+
+func (response UploadAssessmentTransactionFile204Response) VisitUploadAssessmentTransactionFileResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UploadAssessmentTransactionFile400JSONResponse Error
+
+func (response UploadAssessmentTransactionFile400JSONResponse) VisitUploadAssessmentTransactionFileResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UploadAssessmentTransactionFile401JSONResponse Error
+
+func (response UploadAssessmentTransactionFile401JSONResponse) VisitUploadAssessmentTransactionFileResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UploadAssessmentTransactionFile403JSONResponse Error
+
+func (response UploadAssessmentTransactionFile403JSONResponse) VisitUploadAssessmentTransactionFileResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UploadAssessmentTransactionFile404JSONResponse Error
+
+func (response UploadAssessmentTransactionFile404JSONResponse) VisitUploadAssessmentTransactionFileResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UploadAssessmentTransactionFile500JSONResponse Error
+
+func (response UploadAssessmentTransactionFile500JSONResponse) VisitUploadAssessmentTransactionFileResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(500)
 
@@ -5001,6 +5534,9 @@ type StrictServerInterface interface {
 	// (GET /api/v2/assessments)
 	ListAssessmentsV2(ctx context.Context, request ListAssessmentsV2RequestObject) (ListAssessmentsV2ResponseObject, error)
 
+	// (HEAD /api/v2/assessments)
+	CheckAssessmentName(ctx context.Context, request CheckAssessmentNameRequestObject) (CheckAssessmentNameResponseObject, error)
+
 	// (POST /api/v2/assessments)
 	CreateAssessment(ctx context.Context, request CreateAssessmentRequestObject) (CreateAssessmentResponseObject, error)
 
@@ -5021,6 +5557,9 @@ type StrictServerInterface interface {
 
 	// (PATCH /api/v2/assessments/{id})
 	UpdateAssessmentV2(ctx context.Context, request UpdateAssessmentV2RequestObject) (UpdateAssessmentV2ResponseObject, error)
+
+	// (PUT /api/v2/assessments/{id})
+	StartAssessmentTransaction(ctx context.Context, request StartAssessmentTransactionRequestObject) (StartAssessmentTransactionResponseObject, error)
 
 	// (POST /api/v2/assessments/{id}/cluster-requirements)
 	CalculateAssessmentClusterRequirements(ctx context.Context, request CalculateAssessmentClusterRequirementsRequestObject) (CalculateAssessmentClusterRequirementsResponseObject, error)
@@ -5043,14 +5582,23 @@ type StrictServerInterface interface {
 	// (POST /api/v2/assessments/{id}/migration-estimation/by-complexity)
 	CalculateMigrationEstimationByComplexity(ctx context.Context, request CalculateMigrationEstimationByComplexityRequestObject) (CalculateMigrationEstimationByComplexityResponseObject, error)
 
-	// (PUT /api/v2/assessments/{id}/rvtools)
-	UploadRvtoolsToAssessment(ctx context.Context, request UploadRvtoolsToAssessmentRequestObject) (UploadRvtoolsToAssessmentResponseObject, error)
-
 	// (DELETE /api/v2/assessments/{id}/share)
 	UnshareAssessment(ctx context.Context, request UnshareAssessmentRequestObject) (UnshareAssessmentResponseObject, error)
 
 	// (POST /api/v2/assessments/{id}/share)
 	ShareAssessment(ctx context.Context, request ShareAssessmentRequestObject) (ShareAssessmentResponseObject, error)
+
+	// (DELETE /api/v2/assessments/{id}/transactions/{tx_id})
+	RollbackAssessmentTransaction(ctx context.Context, request RollbackAssessmentTransactionRequestObject) (RollbackAssessmentTransactionResponseObject, error)
+
+	// (GET /api/v2/assessments/{id}/transactions/{tx_id})
+	GetAssessmentTransaction(ctx context.Context, request GetAssessmentTransactionRequestObject) (GetAssessmentTransactionResponseObject, error)
+
+	// (POST /api/v2/assessments/{id}/transactions/{tx_id})
+	CommitAssessmentTransaction(ctx context.Context, request CommitAssessmentTransactionRequestObject) (CommitAssessmentTransactionResponseObject, error)
+
+	// (PUT /api/v2/assessments/{id}/transactions/{tx_id})
+	UploadAssessmentTransactionFile(ctx context.Context, request UploadAssessmentTransactionFileRequestObject) (UploadAssessmentTransactionFileResponseObject, error)
 
 	// (DELETE /api/v2/assessments/{id}/vcenters/{vid})
 	DeleteVCenter(ctx context.Context, request DeleteVCenterRequestObject) (DeleteVCenterResponseObject, error)
@@ -5962,6 +6510,32 @@ func (sh *strictHandler) ListAssessmentsV2(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// CheckAssessmentName operation middleware
+func (sh *strictHandler) CheckAssessmentName(w http.ResponseWriter, r *http.Request, params CheckAssessmentNameParams) {
+	var request CheckAssessmentNameRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CheckAssessmentName(ctx, request.(CheckAssessmentNameRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckAssessmentName")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckAssessmentNameResponseObject); ok {
+		if err := validResponse.VisitCheckAssessmentNameResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // CreateAssessment operation middleware
 func (sh *strictHandler) CreateAssessment(w http.ResponseWriter, r *http.Request) {
 	var request CreateAssessmentRequestObject
@@ -6154,6 +6728,39 @@ func (sh *strictHandler) UpdateAssessmentV2(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateAssessmentV2ResponseObject); ok {
 		if err := validResponse.VisitUpdateAssessmentV2Response(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartAssessmentTransaction operation middleware
+func (sh *strictHandler) StartAssessmentTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request StartAssessmentTransactionRequestObject
+
+	request.Id = id
+
+	if reader, err := r.MultipartReader(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode multipart body: %w", err))
+		return
+	} else {
+		request.Body = reader
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StartAssessmentTransaction(ctx, request.(StartAssessmentTransactionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartAssessmentTransaction")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartAssessmentTransactionResponseObject); ok {
+		if err := validResponse.VisitStartAssessmentTransactionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -6379,39 +6986,6 @@ func (sh *strictHandler) CalculateMigrationEstimationByComplexity(w http.Respons
 	}
 }
 
-// UploadRvtoolsToAssessment operation middleware
-func (sh *strictHandler) UploadRvtoolsToAssessment(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
-	var request UploadRvtoolsToAssessmentRequestObject
-
-	request.Id = id
-
-	if reader, err := r.MultipartReader(); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode multipart body: %w", err))
-		return
-	} else {
-		request.Body = reader
-	}
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.UploadRvtoolsToAssessment(ctx, request.(UploadRvtoolsToAssessmentRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "UploadRvtoolsToAssessment")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(UploadRvtoolsToAssessmentResponseObject); ok {
-		if err := validResponse.VisitUploadRvtoolsToAssessmentResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
 // UnshareAssessment operation middleware
 func (sh *strictHandler) UnshareAssessment(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
 	var request UnshareAssessmentRequestObject
@@ -6457,6 +7031,121 @@ func (sh *strictHandler) ShareAssessment(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ShareAssessmentResponseObject); ok {
 		if err := validResponse.VisitShareAssessmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RollbackAssessmentTransaction operation middleware
+func (sh *strictHandler) RollbackAssessmentTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, txId openapi_types.UUID) {
+	var request RollbackAssessmentTransactionRequestObject
+
+	request.Id = id
+	request.TxId = txId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RollbackAssessmentTransaction(ctx, request.(RollbackAssessmentTransactionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RollbackAssessmentTransaction")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RollbackAssessmentTransactionResponseObject); ok {
+		if err := validResponse.VisitRollbackAssessmentTransactionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAssessmentTransaction operation middleware
+func (sh *strictHandler) GetAssessmentTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, txId openapi_types.UUID) {
+	var request GetAssessmentTransactionRequestObject
+
+	request.Id = id
+	request.TxId = txId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAssessmentTransaction(ctx, request.(GetAssessmentTransactionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAssessmentTransaction")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAssessmentTransactionResponseObject); ok {
+		if err := validResponse.VisitGetAssessmentTransactionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CommitAssessmentTransaction operation middleware
+func (sh *strictHandler) CommitAssessmentTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, txId openapi_types.UUID) {
+	var request CommitAssessmentTransactionRequestObject
+
+	request.Id = id
+	request.TxId = txId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CommitAssessmentTransaction(ctx, request.(CommitAssessmentTransactionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CommitAssessmentTransaction")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CommitAssessmentTransactionResponseObject); ok {
+		if err := validResponse.VisitCommitAssessmentTransactionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UploadAssessmentTransactionFile operation middleware
+func (sh *strictHandler) UploadAssessmentTransactionFile(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, txId openapi_types.UUID) {
+	var request UploadAssessmentTransactionFileRequestObject
+
+	request.Id = id
+	request.TxId = txId
+
+	if reader, err := r.MultipartReader(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode multipart body: %w", err))
+		return
+	} else {
+		request.Body = reader
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UploadAssessmentTransactionFile(ctx, request.(UploadAssessmentTransactionFileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UploadAssessmentTransactionFile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UploadAssessmentTransactionFileResponseObject); ok {
+		if err := validResponse.VisitUploadAssessmentTransactionFileResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

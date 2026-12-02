@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/google/uuid"
+
 	svcmodel "github.com/kubev2v/migration-planner/internal/model"
 	"github.com/kubev2v/migration-planner/internal/store/model"
 )
@@ -33,7 +35,7 @@ func AssessmentToStore(a svcmodel.Assessment) (model.Assessment, error) {
 func AssessmentInventoriesToStore(inventories ...svcmodel.AssessmentInventory) ([]model.AssessmentInventory, error) {
 	storedInventories := make([]model.AssessmentInventory, 0, len(inventories))
 	for _, inventory := range inventories {
-		stored, err := assessmentInventoryToStore(inventory)
+		stored, err := AssessmentInventoryToStore(inventory)
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert inventory %q: %w", inventory.Name, err)
 		}
@@ -42,7 +44,8 @@ func AssessmentInventoriesToStore(inventories ...svcmodel.AssessmentInventory) (
 	return storedInventories, nil
 }
 
-func assessmentInventoryToStore(inventory svcmodel.AssessmentInventory) (model.AssessmentInventory, error) {
+// AssessmentInventoryToStore serializes a domain inventory for persistence.
+func AssessmentInventoryToStore(inventory svcmodel.AssessmentInventory) (model.AssessmentInventory, error) {
 	var data any = inventory.Inventory
 	if inventory.Version == svcmodel.InventoryVersionV1 {
 		data = inventory.Inventory.Vcenter
@@ -57,5 +60,54 @@ func assessmentInventoryToStore(inventory svcmodel.AssessmentInventory) (model.A
 		Version: inventory.Version, VCenterID: inventory.VCenterID, Inventory: raw,
 		VMsCount: inventory.VMsCount, HostsCount: inventory.HostsCount,
 		NetworksCount: inventory.NetworksCount, DatastoresCount: inventory.DatastoresCount,
+	}, nil
+}
+
+// AssessmentTransactionToStore converts a transaction and its domain inventories
+// to their persistence models.
+func AssessmentTransactionToStore(input svcmodel.AssessmentTransaction) (model.AssessmentTransaction, error) {
+	result := model.AssessmentTransaction{
+		ID:             input.ID,
+		AssessmentID:   input.AssessmentID,
+		AssessmentName: input.AssessmentName,
+		OrgID:          input.OrgID,
+		Username:       input.Username,
+		OwnerFirstName: input.OwnerFirstName,
+		OwnerLastName:  input.OwnerLastName,
+		Operation:      string(input.Operation),
+		CreatedAt:      input.CreatedAt,
+		ExpiresAt:      input.ExpiresAt,
+		Inventories:    make([]model.AssessmentTransactionInventory, 0, len(input.Inventories)),
+	}
+
+	for _, inventory := range input.Inventories {
+		stored, err := AssessmentTransactionInventoryToStore(inventory, input.ID)
+		if err != nil {
+			return model.AssessmentTransaction{}, err
+		}
+		result.Inventories = append(result.Inventories, stored)
+	}
+
+	return result, nil
+}
+
+// AssessmentTransactionInventoryToStore serializes a staged domain inventory.
+func AssessmentTransactionInventoryToStore(input svcmodel.AssessmentInventory, transactionID uuid.UUID) (model.AssessmentTransactionInventory, error) {
+	row, err := AssessmentInventoryToStore(input)
+	if err != nil {
+		return model.AssessmentTransactionInventory{}, err
+	}
+	return model.AssessmentTransactionInventory{
+		ID:              row.ID,
+		TransactionID:   transactionID,
+		CreatedAt:       row.CreatedAt,
+		Name:            row.Name,
+		VCenterID:       row.VCenterID,
+		VMsCount:        row.VMsCount,
+		HostsCount:      row.HostsCount,
+		NetworksCount:   row.NetworksCount,
+		DatastoresCount: row.DatastoresCount,
+		Version:         row.Version,
+		Inventory:       row.Inventory,
 	}, nil
 }

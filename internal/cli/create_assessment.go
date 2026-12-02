@@ -9,9 +9,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
+	"github.com/google/uuid"
+	"github.com/kubev2v/migration-planner/api/v1alpha1"
+	"github.com/kubev2v/migration-planner/internal/api/client"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+	"k8s.io/apimachinery/pkg/util/wait"
 )
 
 type CreateAssessmentOptions struct {
@@ -99,17 +104,73 @@ func (o *CreateAssessmentOptions) Run(ctx context.Context, args []string) error 
 		if response.JSON400 != nil {
 			return fmt.Errorf("failed to create assessment: %s", response.JSON400.Message)
 		}
+		if response.JSON409 != nil {
+			return fmt.Errorf("failed to create assessment: %s", response.JSON409.Message)
+		}
 		if response.JSON500 != nil {
 			return fmt.Errorf("failed to create assessment: %s", response.JSON500.Message)
 		}
 		return fmt.Errorf("failed to create assessment: %s", response.Status())
 	}
 
-	if response.JSON202 == nil {
+	tx := response.JSON202
+	if tx == nil || tx.AssessmentId == uuid.Nil || tx.TxId == uuid.Nil || tx.Files == nil {
 		return fmt.Errorf("failed to create assessment: received 202 response but body is empty or malformed")
 	}
 
-	fmt.Printf("RVTools processing job started (ID: %d). The assessment will be created upon completion.\n", response.JSON202.Id)
+	txFiles := *tx.Files
+	jobID := txFiles[0].Job.Id // Expect the transaction to have only one job using this command
 
+	fmt.Printf("Waiting for RVTools processing job %d to complete.\n", jobID)
+	if err := waitForRVToolsJob(ctx, c, jobID); err != nil {
+		return fmt.Errorf("waiting for RVTools processing job %d: %w", jobID, err)
+	}
+
+	commit, err := c.CommitAssessmentTransactionWithResponse(ctx, tx.AssessmentId, tx.TxId)
+	if err != nil {
+		return fmt.Errorf("publishing assessment: %w", err)
+	}
+	if commit.StatusCode() != http.StatusOK {
+		for _, apiErr := range []*v1alpha1.Error{commit.JSON400, commit.JSON401, commit.JSON403, commit.JSON404, commit.JSON409, commit.JSON500} {
+			if apiErr != nil {
+				return fmt.Errorf("publishing assessment: %s", apiErr.Message)
+			}
+		}
+		return fmt.Errorf("publishing assessment: %s", commit.Status())
+	}
+
+	fmt.Printf("Assessment created (ID: %s).\n", tx.AssessmentId)
 	return nil
+}
+
+func waitForRVToolsJob(ctx context.Context, c *client.ClientWithResponses, jobID int64) error {
+	return wait.PollUntilContextTimeout(ctx, time.Second, 15*time.Minute, true, func(ctx context.Context) (bool, error) {
+		response, err := c.GetJobWithResponse(ctx, jobID)
+		if err != nil {
+			return false, err
+		}
+		if response.StatusCode() != http.StatusOK {
+			return false, fmt.Errorf("getting job status: %s", response.Status())
+		}
+		job := response.JSON200
+		if job == nil {
+			return false, fmt.Errorf("job response is empty or malformed")
+		}
+
+		switch job.Status {
+		case v1alpha1.JobStatusCompleted:
+			return true, nil
+		case v1alpha1.JobStatusFailed:
+			if job.Error != nil && *job.Error != "" {
+				return false, fmt.Errorf("job failed: %s", *job.Error)
+			}
+			return false, fmt.Errorf("job failed")
+		case v1alpha1.JobStatusCancelled:
+			return false, fmt.Errorf("job was cancelled")
+		case v1alpha1.JobStatusPending, v1alpha1.JobStatusValidating, v1alpha1.JobStatusParsing:
+			return false, nil
+		default:
+			return false, fmt.Errorf("unexpected job status %q", job.Status)
+		}
+	})
 }

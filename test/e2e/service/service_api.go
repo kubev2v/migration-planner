@@ -73,8 +73,8 @@ func (api *ServiceApi) prepareRequest(method string, path string, body []byte) (
 	queryPath := strings.TrimRight(fmt.Sprintf("%s%s", api.baseURL, path), "/")
 
 	switch method {
-	case http.MethodGet:
-		req, err = http.NewRequest(http.MethodGet, queryPath, nil)
+	case http.MethodGet, http.MethodHead:
+		req, err = http.NewRequest(method, queryPath, nil)
 	case http.MethodPost:
 		req, err = http.NewRequest(http.MethodPost, queryPath, bytes.NewReader(body))
 	case http.MethodPut:
