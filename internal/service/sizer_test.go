@@ -44,6 +44,10 @@ func (m *MockStore) Assessment() store.Assessment {
 	return &MockAssessmentStore{store: m}
 }
 
+func (m *MockStore) Transaction() store.AssessmentTransaction {
+	panic("MockStore.Transaction() called unexpectedly - not implemented for this test")
+}
+
 func (m *MockStore) Authz() store.Authz {
 	panic("MockStore.Authz() called unexpectedly - not implemented for this test")
 }

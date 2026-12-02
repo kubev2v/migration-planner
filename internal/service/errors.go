@@ -79,6 +79,10 @@ func NewErrAssessmentNotFound(id uuid.UUID) *ErrResourceNotFound {
 	return NewErrResourceNotFound(id, "assessment")
 }
 
+func NewErrTransactionNotFound(id uuid.UUID) *ErrResourceNotFound {
+	return NewErrResourceNotFound(id, "transaction")
+}
+
 func NewErrClusterNotFound(clusterID string, assessmentID uuid.UUID) *ErrResourceNotFound {
 	return &ErrResourceNotFound{fmt.Errorf("cluster %s not found in assessment %s", clusterID, assessmentID)}
 }

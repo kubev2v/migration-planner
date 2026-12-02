@@ -238,7 +238,8 @@ var _ = Describe("RVTools safe API errors", func() {
 	DescribeTable("does not expose upload implementation errors", func(version int, problem string) {
 		cause := errors.New("reading /var/lib/agent/private.xlsx: SELECT secret FROM internal")
 		ctx := auth.NewTokenContext(context.Background(), auth.User{Username: "user", Organization: "org"})
-		srv := handlers.NewServiceHandler(nil, &assessmentV2ServiceStub{assessment: &svcmodel.Assessment{}}, nil, nil, nil, nil, nil, nil)
+		assessment := &svcmodel.Assessment{SourceType: service.SourceTypeRvtools}
+		srv := handlers.NewServiceHandler(nil, &assessmentV2ServiceStub{assessment: assessment}, nil, nil, nil, nil, nil, nil)
 		body := multipart.NewReader(rvtoolsFailingReader{cause}, "boundary")
 		expectedStatus := http.StatusBadRequest
 		expectedMessage := "failed to parse form"
@@ -265,9 +266,9 @@ var _ = Describe("RVTools safe API errors", func() {
 		recorder := httptest.NewRecorder()
 		switch version {
 		case 3:
-			response, err := srv.UploadRvtoolsToAssessment(ctx, server.UploadRvtoolsToAssessmentRequestObject{Body: body})
+			response, err := srv.StartAssessmentTransaction(ctx, server.StartAssessmentTransactionRequestObject{Body: body})
 			Expect(err).NotTo(HaveOccurred())
-			Expect(response.VisitUploadRvtoolsToAssessmentResponse(recorder)).To(Succeed())
+			Expect(response.VisitStartAssessmentTransactionResponse(recorder)).To(Succeed())
 		default:
 			response, err := srv.CreateRVToolsAssessmentV2(ctx, server.CreateRVToolsAssessmentV2RequestObject{Body: body})
 			Expect(err).NotTo(HaveOccurred())

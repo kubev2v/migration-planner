@@ -5,7 +5,7 @@ import "github.com/kubev2v/migration-planner/internal/service"
 type ServiceHandler struct {
 	sourceSrv          *service.SourceService
 	assessmentSrv      service.AssessmentServicer
-	jobSrv             *service.JobService
+	jobSrv             service.JobServicer
 	sizerSrv           service.SizerServicer
 	estimationSrv      service.EstimationServicer
 	partnerSrv         service.PartnerServicer
@@ -16,7 +16,7 @@ type ServiceHandler struct {
 func NewServiceHandler(
 	sourceService *service.SourceService,
 	a service.AssessmentServicer,
-	j *service.JobService,
+	j service.JobServicer,
 	sizer service.SizerServicer,
 	estimation service.EstimationServicer,
 	partner service.PartnerServicer,

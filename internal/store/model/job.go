@@ -22,23 +22,13 @@ const (
 	JobStatusCancelled  = "cancelled"
 )
 
-type JobOperationType int
-
-const (
-	CreateOperationType JobOperationType = iota
-	UpdateOperationType
-)
-
 type RVToolsJobArgs struct {
-	Name          string           `json:"name"`
-	OperationType JobOperationType `json:"op_type"`
-	AssessmentID  uuid.UUID        `json:"assessment_id"`
-	File          string           `json:"file"`               // Temporary path used for processing.
-	Filename      string           `json:"filename,omitempty"` // Uploaded filename used as the inventory name.
-	OrgID         string           `json:"org_id"`
-	Username      string           `json:"username"`
-	FirstName     string           `json:"first_name"`
-	LastName      string           `json:"last_name"`
+	AssessmentID  uuid.UUID `json:"assessment_id"`
+	TransactionID uuid.UUID `json:"transaction_id"`
+	File          string    `json:"file"`               // Temporary path used for processing.
+	Filename      string    `json:"filename,omitempty"` // Uploaded filename used as the inventory name.
+	OrgID         string    `json:"org_id"`
+	Username      string    `json:"username"`
 }
 
 func (RVToolsJobArgs) Kind() string {

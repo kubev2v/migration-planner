@@ -25,6 +25,7 @@ func (JobRow) TableName() string {
 // Job interface for job-related database operations
 type Job interface {
 	Get(ctx context.Context, id int64) (*JobRow, error)
+	List(ctx context.Context, filter *JobQueryFilter) ([]JobRow, error)
 	UpdateMetadata(ctx context.Context, id int64, metadataJSON []byte) error
 }
 
@@ -53,6 +54,20 @@ func (s *JobStore) Get(ctx context.Context, id int64) (*JobRow, error) {
 	}
 
 	return &jobRow, nil
+}
+
+func (s *JobStore) List(ctx context.Context, filter *JobQueryFilter) ([]JobRow, error) {
+	var jobs []JobRow
+	query := s.getDB(ctx).WithContext(ctx).Order("id ASC")
+	if filter != nil {
+		for _, apply := range filter.QueryFn {
+			query = apply(query)
+		}
+	}
+	if err := query.Find(&jobs).Error; err != nil {
+		return nil, fmt.Errorf("listing jobs: %w", err)
+	}
+	return jobs, nil
 }
 
 // UpdateMetadata updates the metadata of a job

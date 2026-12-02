@@ -46,13 +46,18 @@ func (m *MockStore) Assessment() store.Assessment {
 	return &MockAssessmentStore{store: m}
 }
 
+func (m *MockStore) Transaction() store.AssessmentTransaction {
+	return nil
+}
+
 func (m *MockStore) Authz() store.Authz {
 	return nil
 }
 
-// ForbiddenAssessmentService is a mock AssessmentServicer that returns ErrForbidden
-// from all methods. Used to test handler 403 responses.
-type ForbiddenAssessmentService struct{}
+// ForbiddenAssessmentService returns ErrForbidden from assessment operations.
+type ForbiddenAssessmentService struct {
+	service.AssessmentTransactionServicer
+}
 
 func (f *ForbiddenAssessmentService) GetAssessment(_ context.Context, id uuid.UUID) (*svcmodel.Assessment, error) {
 	return nil, service.NewErrForbidden("assessment", id.String())
