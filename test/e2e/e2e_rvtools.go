@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -17,6 +19,13 @@ import (
 	. "github.com/onsi/gomega"
 	"go.uber.org/zap"
 )
+
+const makeTransactionExpiredStm = `
+UPDATE assessment_transaction
+SET expires_at = statement_timestamp() - interval '1 second'
+WHERE id = '%s'::uuid
+RETURNING id;
+`
 
 var _ = Describe("e2e-rvtools", func() {
 	var (
@@ -57,14 +66,15 @@ var _ = Describe("e2e-rvtools", func() {
 			defer func() { _ = os.Remove(tmpFile) }()
 
 			// Create Assessment
-			assessment, err = svc.CreateAssessmentFromRvtools("assessment", tmpFile)
+			tx, err := svc.CreateRVToolsTransaction("assessment", tmpFile)
+			Expect(err).To(BeNil(), "Failed to create transaction")
+			Expect(tx.Files).To(HaveValue(ContainElement(HaveField("Filename", filepath.Base(tmpFile)))))
+			_, err = waitForRVToolsJobs(svc, tx)
 			Expect(err).To(BeNil())
+			assessment, err = svc.CommitAssessmentTransaction(tx.AssessmentId, tx.TxId)
+			Expect(err).To(BeNil(), "Failed to commit transaction")
 			Expect(assessment).NotTo(BeNil())
-			assessmentID := assessment.Id
-			defer func() { _ = svc.RemoveAssessment(*assessmentID) }()
 			Expect(assessment.Name).To(HaveValue(Equal("assessment")))
-
-			// Todo: add assert for the assessment inventories files name
 
 			// Change The Assessment name
 			updatedAssessment, err := svc.UpdateAssessment(*assessment.Id, "assessment1")
@@ -100,18 +110,40 @@ var _ = Describe("e2e-rvtools", func() {
 			Expect(err).NotTo(HaveOccurred())
 			defer func() { _ = os.Remove(secondFile) }()
 
-			createJob, err := svc.CreateRVToolsJob("v2-rvtools-delete-test", firstFile)
+			const name = "v2-rvtools-delete-test"
+			status, err := svc.CheckAssessmentName(name)
 			Expect(err).NotTo(HaveOccurred())
-			createJob, err = waitForRVToolsJob(svc, createJob.Id)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(createJob.AssessmentId).NotTo(BeNil())
-			assessmentID := *createJob.AssessmentId
-			DeferCleanup(svc.RemoveAssessment, assessmentID)
+			Expect(status).To(Equal(http.StatusOK))
 
-			updateJob, err := svc.UploadRVToolsToAssessment(assessmentID, secondFile)
+			tx, err := svc.CreateRVToolsTransaction(name, firstFile)
 			Expect(err).NotTo(HaveOccurred())
-			_, err = waitForRVToolsJob(svc, updateJob.Id)
+			assessmentID := tx.AssessmentId
+			Expect(assessmentID).NotTo(Equal(uuid.Nil))
+			Expect(tx.TxId).NotTo(Equal(uuid.Nil))
+			DeferCleanup(func() {
+				_ = svc.RollbackAssessmentTransaction(tx.AssessmentId, tx.TxId)
+			})
+
+			status, err = svc.CheckAssessmentName(name)
 			Expect(err).NotTo(HaveOccurred())
+			Expect(status).To(Equal(http.StatusConflict))
+
+			Expect(svc.UploadAssessmentTransactionFile(assessmentID, tx.TxId, secondFile)).To(Succeed())
+			draft, err := waitForRVToolsJobs(svc, tx)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(draft.Files).To(HaveValue(ConsistOf(
+				And(HaveField("Filename", filepath.Base(firstFile)), HaveField("Job.Status", v1alpha1.JobStatusCompleted)),
+				And(HaveField("Filename", filepath.Base(secondFile)), HaveField("Job.Status", v1alpha1.JobStatusCompleted)),
+			)))
+
+			_, err = svc.GetAssessment(assessmentID)
+			Expect(err).To(MatchError(ContainSubstring("status code: 404")))
+			published, err := svc.CommitAssessmentTransaction(assessmentID, tx.TxId)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(svc.RemoveAssessment, assessmentID)
+			Expect(published.Id).To(HaveValue(Equal(assessmentID)))
+			_, err = svc.GetAssessmentTransaction(assessmentID, tx.TxId)
+			Expect(err).To(MatchError(ContainSubstring("status code: 404")))
 
 			before, err := svc.GetAssessment(assessmentID)
 			Expect(err).NotTo(HaveOccurred())
@@ -123,7 +155,7 @@ var _ = Describe("e2e-rvtools", func() {
 
 			otherSvc, err := NewPlannerService(UserAuth("rvtools-intruder", "otherorg", config.Cfg.Test.DefaultEmailDomain))
 			Expect(err).NotTo(HaveOccurred())
-			status, err := otherSvc.DeleteVCenterInventory(assessmentID, firstVCenterID.String())
+			status, err = otherSvc.DeleteVCenterInventory(assessmentID, firstVCenterID.String())
 			Expect(status).To(Equal(http.StatusForbidden))
 			Expect(err).To(HaveOccurred())
 
@@ -151,7 +183,7 @@ var _ = Describe("e2e-rvtools", func() {
 			Expect(err).To(HaveOccurred())
 		})
 
-		It("POSTs the initial inventory and PUT aggregates a second vCenter inventory", func() {
+		It("aggregates a second vCenter inventory when the update transaction is committed", func() {
 			firstVCenterID := uuid.New()
 			secondVCenterID := uuid.New()
 
@@ -167,23 +199,14 @@ var _ = Describe("e2e-rvtools", func() {
 			Expect(err).NotTo(HaveOccurred())
 			defer func() { _ = os.Remove(secondFile) }()
 
-			createJob, err := svc.CreateRVToolsJob("v2-rvtools-aggregation-test", firstFile)
+			created, err := createAssessmentFromRVTools(svc, "v2-rvtools-aggregation-test", firstFile)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(createJob).NotTo(BeNil())
-			Expect(createJob.Status).NotTo(Equal(v1alpha1.JobStatusFailed))
-
-			createJob, err = waitForRVToolsJob(svc, createJob.Id)
-			if createJob != nil && createJob.AssessmentId != nil {
-				assessmentID := *createJob.AssessmentId
-				defer func() { _ = svc.RemoveAssessment(assessmentID) }()
-			}
-			Expect(err).NotTo(HaveOccurred())
-			Expect(createJob.AssessmentId).NotTo(BeNil())
-			assessmentID := *createJob.AssessmentId
+			Expect(created.Id).NotTo(BeNil())
+			assessmentID := *created.Id
+			DeferCleanup(svc.RemoveAssessment, assessmentID)
 
 			initial, err := svc.GetAssessment(assessmentID)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(initial.Data.Id).To(Equal(firstVCenterID.String()))
 			Expect(initial.Data.Data.Vms.Total).To(Equal(2))
 			Expect(initial.Data.Data.Vms.CpuCores.Total).To(Equal(6))
 			Expect(initial.Data.Data.Vms.RamGB.Total).To(Equal(12))
@@ -193,15 +216,22 @@ var _ = Describe("e2e-rvtools", func() {
 			}))
 			Expect(initial.Vcenters).To(ConsistOf(v1alpha1.SubResource{Id: firstVCenterID.String()}))
 
-			updateJob, err := svc.UploadRVToolsToAssessment(assessmentID, secondFile)
+			tx, err := svc.StartAssessmentTransaction(assessmentID, secondFile)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(updateJob).NotTo(BeNil())
-			Expect(updateJob.Status).NotTo(Equal(v1alpha1.JobStatusFailed))
+			Expect(tx.AssessmentId).To(Equal(assessmentID))
+			DeferCleanup(func() {
+				_ = svc.RollbackAssessmentTransaction(tx.AssessmentId, tx.TxId)
+			})
+			_, err = waitForRVToolsJobs(svc, tx)
+			Expect(err).NotTo(HaveOccurred())
 
-			updateJob, err = waitForRVToolsJob(svc, updateJob.Id)
+			beforeCommit, err := svc.GetAssessment(assessmentID)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(updateJob.AssessmentId).NotTo(BeNil())
-			Expect(updateJob.AssessmentId).To(HaveValue(Equal(assessmentID)))
+			Expect(beforeCommit.Vcenters).To(Equal(initial.Vcenters))
+			Expect(beforeCommit.Data.Data.Vms.Total).To(Equal(2))
+			updated, err := svc.CommitAssessmentTransaction(assessmentID, tx.TxId)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(updated.Id).To(HaveValue(Equal(assessmentID)))
 
 			aggregated, err := svc.GetAssessment(assessmentID)
 			Expect(err).NotTo(HaveOccurred())
@@ -227,19 +257,11 @@ var _ = Describe("e2e-rvtools", func() {
 			Expect(err).NotTo(HaveOccurred())
 			defer func() { _ = os.Remove(file) }()
 
-			createJob, err := svc.CreateRVToolsJob("v2-rvtools-upsert-test", file)
+			created, err := createAssessmentFromRVTools(svc, "v2-rvtools-upsert-test", file)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(createJob).NotTo(BeNil())
-			Expect(createJob.Status).NotTo(Equal(v1alpha1.JobStatusFailed))
-
-			createJob, err = waitForRVToolsJob(svc, createJob.Id)
-			if createJob != nil && createJob.AssessmentId != nil {
-				assessmentID := *createJob.AssessmentId
-				defer func() { _ = svc.RemoveAssessment(assessmentID) }()
-			}
-			Expect(err).NotTo(HaveOccurred())
-			Expect(createJob.AssessmentId).NotTo(BeNil())
-			assessmentID := *createJob.AssessmentId
+			Expect(created.Id).NotTo(BeNil())
+			assessmentID := *created.Id
+			DeferCleanup(svc.RemoveAssessment, assessmentID)
 
 			initial, err := svc.GetAssessment(assessmentID)
 			Expect(err).NotTo(HaveOccurred())
@@ -252,16 +274,15 @@ var _ = Describe("e2e-rvtools", func() {
 			}))
 			Expect(initial.Vcenters).To(ConsistOf(v1alpha1.SubResource{Id: vCenterID.String()}))
 
-			// Re-upload the identical file: the same vCenter ID must be upserted, not aggregated.
-			updateJob, err := svc.UploadRVToolsToAssessment(assessmentID, file)
+			tx, err := svc.StartAssessmentTransaction(assessmentID, file)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(updateJob).NotTo(BeNil())
-			Expect(updateJob.Status).NotTo(Equal(v1alpha1.JobStatusFailed))
-
-			updateJob, err = waitForRVToolsJob(svc, updateJob.Id)
+			DeferCleanup(func() {
+				_ = svc.RollbackAssessmentTransaction(tx.AssessmentId, tx.TxId)
+			})
+			_, err = waitForRVToolsJobs(svc, tx)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(updateJob.AssessmentId).NotTo(BeNil())
-			Expect(updateJob.AssessmentId).To(HaveValue(Equal(assessmentID)))
+			_, err = svc.CommitAssessmentTransaction(assessmentID, tx.TxId)
+			Expect(err).NotTo(HaveOccurred())
 
 			// Totals and vCenter list must be identical to the initial upload.
 			afterUpsert, err := svc.GetAssessment(assessmentID)
@@ -273,7 +294,7 @@ var _ = Describe("e2e-rvtools", func() {
 			Expect(afterUpsert.Vcenters).To(ConsistOf(v1alpha1.SubResource{Id: vCenterID.String()}))
 		})
 
-		It("rejects uploading RVTools to an assessment owned by another organization", func() {
+		It("restricts an update transaction to its owner and discards staged inventory on rollback", func() {
 			firstVCenterID := uuid.New()
 
 			firstContent, err := CreateValidTestExcel(firstVCenterID)
@@ -288,33 +309,37 @@ var _ = Describe("e2e-rvtools", func() {
 			Expect(err).NotTo(HaveOccurred())
 			defer func() { _ = os.Remove(secondFile) }()
 
-			// Create the assessment as the default user.
-			createJob, err := svc.CreateRVToolsJob("v2-rvtools-authz-test", firstFile)
+			created, err := createAssessmentFromRVTools(svc, "v2-rvtools-authz-test", firstFile)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(createJob).NotTo(BeNil())
-
-			createJob, err = waitForRVToolsJob(svc, createJob.Id)
-			if createJob != nil && createJob.AssessmentId != nil {
-				assessmentID := *createJob.AssessmentId
-				defer func() { _ = svc.RemoveAssessment(assessmentID) }()
-			}
-			Expect(err).NotTo(HaveOccurred())
-			Expect(createJob.AssessmentId).NotTo(BeNil())
-			assessmentID := *createJob.AssessmentId
+			Expect(created.Id).NotTo(BeNil())
+			assessmentID := *created.Id
+			DeferCleanup(svc.RemoveAssessment, assessmentID)
 
 			// A user from a different organization must not be able to upload to it.
 			otherSvc, err := NewPlannerService(UserAuth("rvtools-intruder", "otherorg", config.Cfg.Test.DefaultEmailDomain))
 			Expect(err).NotTo(HaveOccurred())
 
-			updateJob, err := otherSvc.UploadRVToolsToAssessment(assessmentID, secondFile)
-			Expect(err).To(HaveOccurred())
-			Expect(updateJob).To(BeNil())
-			Expect(err).To(MatchError(ContainSubstring("403")))
+			_, err = otherSvc.StartAssessmentTransaction(assessmentID, secondFile)
+			Expect(err).To(MatchError(ContainSubstring("status code: 403")))
+
+			tx, err := svc.StartAssessmentTransaction(assessmentID, secondFile)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(func() {
+				_ = svc.RollbackAssessmentTransaction(tx.AssessmentId, tx.TxId)
+			})
+			_, err = waitForRVToolsJobs(svc, tx)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(otherSvc.RollbackAssessmentTransaction(assessmentID, tx.TxId)).
+				To(MatchError(ContainSubstring("status code: 403")))
+			Expect(svc.RollbackAssessmentTransaction(assessmentID, tx.TxId)).To(Succeed())
+			_, err = svc.GetAssessmentTransaction(assessmentID, tx.TxId)
+			Expect(err).To(MatchError(ContainSubstring("status code: 404")))
 
 			// The assessment must remain untouched (single vCenter inventory).
 			unchanged, err := svc.GetAssessment(assessmentID)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(unchanged.Vcenters).To(ConsistOf(v1alpha1.SubResource{Id: firstVCenterID.String()}))
+			Expect(unchanged.Data.Data.Vms.Total).To(Equal(2))
 		})
 
 		It("rejects uploading RVTools to a nonexistent assessment", func() {
@@ -324,10 +349,9 @@ var _ = Describe("e2e-rvtools", func() {
 			Expect(err).NotTo(HaveOccurred())
 			defer func() { _ = os.Remove(file) }()
 
-			updateJob, err := svc.UploadRVToolsToAssessment(uuid.New(), file)
-			Expect(err).To(HaveOccurred())
-			Expect(updateJob).To(BeNil())
-			Expect(err).To(MatchError(ContainSubstring("404")))
+			tx, err := svc.StartAssessmentTransaction(uuid.New(), file)
+			Expect(err).To(MatchError(ContainSubstring("status code: 404")))
+			Expect(tx).To(BeNil())
 		})
 	})
 
@@ -341,7 +365,7 @@ var _ = Describe("e2e-rvtools", func() {
 			defer func() { _ = os.Remove(tmpFile) }()
 
 			// Attempt to create assessment from corrupted file
-			assessment, err = svc.CreateAssessmentFromRvtools("corrupted-test", tmpFile)
+			assessment, err = createAssessmentFromRVTools(svc, "corrupted-test", tmpFile)
 			Expect(err).NotTo(BeNil())
 			Expect(assessment).To(BeNil())
 			Expect(err).To(MatchError(ContainSubstring("status code: 400")))
@@ -359,7 +383,7 @@ var _ = Describe("e2e-rvtools", func() {
 
 			// Attempt to create assessment from empty file
 			// Empty files are validated immediately at handler level before job creation
-			assessment, err = svc.CreateAssessmentFromRvtools("empty-test", tmpFile)
+			assessment, err = createAssessmentFromRVTools(svc, "empty-test", tmpFile)
 			Expect(err).NotTo(BeNil())
 			Expect(assessment).To(BeNil())
 			Expect(err).To(MatchError(ContainSubstring("status code: 400")))
@@ -378,7 +402,7 @@ var _ = Describe("e2e-rvtools", func() {
 			defer func() { _ = os.Remove(tmpFile) }()
 
 			// Attempt to create assessment from file with missing sheets
-			assessment, err = svc.CreateAssessmentFromRvtools("missing-sheets-test", tmpFile)
+			assessment, err = createAssessmentFromRVTools(svc, "missing-sheets-test", tmpFile)
 			Expect(err).To(BeNil())
 			Expect(assessment).NotTo(BeNil())
 			DeferCleanup(svc.RemoveAssessment, *assessment.Id)
@@ -401,18 +425,20 @@ var _ = Describe("e2e-rvtools", func() {
 				defer func() { _ = os.Remove(tmpFile) }()
 
 				// Create first assessment
-				assessment1, err := svc.CreateAssessmentFromRvtools("duplicate-name-test", tmpFile)
+				assessment1, err := createAssessmentFromRVTools(svc, "duplicate-name-test", tmpFile)
 				Expect(err).To(BeNil())
 				defer func() {
 					_ = svc.RemoveAssessment(*assessment1.Id)
 				}()
 				Expect(assessment1).NotTo(BeNil())
 
-				// Attempt to create second assessment with same name
-				assessment2, err := svc.CreateAssessmentFromRvtools("duplicate-name-test", tmpFile)
-				Expect(err).NotTo(BeNil())
+				status, err := svc.CheckAssessmentName("duplicate-name-test")
+				Expect(err).NotTo(HaveOccurred())
+				Expect(status).To(Equal(http.StatusConflict))
+
+				assessment2, err := createAssessmentFromRVTools(svc, "duplicate-name-test", tmpFile)
+				Expect(err).To(MatchError(ContainSubstring("status code: 409")))
 				Expect(assessment2).To(BeNil())
-				Expect(err).To(MatchError(ContainSubstring("job failed")))
 
 				zap.S().Infof("============Successfully Passed: %s=====", CurrentSpecReport().LeafNodeText)
 			})
@@ -428,7 +454,7 @@ var _ = Describe("e2e-rvtools", func() {
 				defer func() { _ = os.Remove(tmpFile) }()
 
 				// Test empty name - validated immediately at handler level
-				assessment, err = svc.CreateAssessmentFromRvtools("", tmpFile)
+				assessment, err = createAssessmentFromRVTools(svc, "", tmpFile)
 				Expect(err).NotTo(BeNil())
 				Expect(assessment).To(BeNil())
 				Expect(err.Error()).To(ContainSubstring("status code: 400"))
@@ -436,7 +462,7 @@ var _ = Describe("e2e-rvtools", func() {
 				// Test very long name - if validation added, would be immediate (400)
 				// Currently no length validation, so job would be created and might succeed or fail
 				longName := strings.Repeat("a", 1000)
-				assessment, err = svc.CreateAssessmentFromRvtools(longName, tmpFile)
+				assessment, err = createAssessmentFromRVTools(svc, longName, tmpFile)
 				Expect(err).NotTo(BeNil())
 				Expect(assessment).To(BeNil())
 				// Update this assertion based on actual validation implementation
@@ -444,7 +470,7 @@ var _ = Describe("e2e-rvtools", func() {
 
 				// Test name with special characters - if validation added, would be immediate (400)
 				// Currently no format validation, so job would be created and might succeed or fail
-				assessment, err = svc.CreateAssessmentFromRvtools("test@#$%^&*()", tmpFile)
+				assessment, err = createAssessmentFromRVTools(svc, "test@#$%^&*()", tmpFile)
 				Expect(err).NotTo(BeNil())
 				Expect(assessment).To(BeNil())
 				// Update this assertion based on actual validation implementation
@@ -464,7 +490,7 @@ var _ = Describe("e2e-rvtools", func() {
 				defer func() { _ = os.Remove(tmpFile) }()
 
 				// Attempt to create assessment from large file
-				assessment, err = svc.CreateAssessmentFromRvtools("large-file-test", tmpFile)
+				assessment, err = createAssessmentFromRVTools(svc, "large-file-test", tmpFile)
 				Expect(err).To(BeNil())
 				Expect(assessment).NotTo(BeNil())
 
@@ -486,31 +512,31 @@ var _ = Describe("e2e-rvtools", func() {
 				defer func() { _ = os.Remove(tmpFile) }()
 
 				// Create multiple assessments concurrently (simulate concurrent uploads)
-				done := make(chan bool, 3)
-				var assessments []*v1alpha1.AssessmentV2
-				var errors []error
-
-				for i := 0; i < 3; i++ {
+				const count = 3
+				type result struct {
+					assessment *v1alpha1.AssessmentV2
+					err        error
+				}
+				results := make(chan result, count)
+				for i := 0; i < count; i++ {
 					go func(index int) {
-						assessment, err := svc.CreateAssessmentFromRvtools(fmt.Sprintf("concurrent-test-%d", index), tmpFile)
-						assessments = append(assessments, assessment)
-						errors = append(errors, err)
-						done <- true
+						created, err := createAssessmentFromRVTools(svc, fmt.Sprintf("concurrent-test-%d", index), tmpFile)
+						results <- result{assessment: created, err: err}
 					}(i)
 				}
 
-				// Wait for all goroutines to complete
-				for i := 0; i < 3; i++ {
-					<-done
+				var completed []result
+				for i := 0; i < count; i++ {
+					outcome := <-results
+					completed = append(completed, outcome)
+					if outcome.assessment != nil && outcome.assessment.Id != nil {
+						DeferCleanup(svc.RemoveAssessment, *outcome.assessment.Id)
+					}
 				}
-
-				for _, err := range errors {
-					Expect(err).To(BeNil())
-				}
-
-				for _, a := range assessments {
-					err = svc.RemoveAssessment(*a.Id)
-					Expect(err).To(BeNil())
+				for _, outcome := range completed {
+					Expect(outcome.err).NotTo(HaveOccurred())
+					Expect(outcome.assessment).NotTo(BeNil())
+					Expect(outcome.assessment.Id).NotTo(BeNil())
 				}
 
 				zap.S().Infof("============Successfully Passed: %s=====", CurrentSpecReport().LeafNodeText)
@@ -528,7 +554,7 @@ var _ = Describe("e2e-rvtools", func() {
 			Expect(err).To(BeNil())
 			defer func() { _ = os.Remove(tmpFile) }()
 
-			assessment, err = svc.CreateAssessmentFromRvtools("inventory-vm-counts-test", tmpFile)
+			assessment, err = createAssessmentFromRVTools(svc, "inventory-vm-counts-test", tmpFile)
 			Expect(err).To(BeNil())
 			Expect(assessment).NotTo(BeNil())
 			defer func() { _ = svc.RemoveAssessment(*assessment.Id) }()
@@ -551,7 +577,7 @@ var _ = Describe("e2e-rvtools", func() {
 			Expect(err).To(BeNil())
 			defer func() { _ = os.Remove(tmpFile) }()
 
-			assessment, err = svc.CreateAssessmentFromRvtools("inventory-power-states-test", tmpFile)
+			assessment, err = createAssessmentFromRVTools(svc, "inventory-power-states-test", tmpFile)
 			Expect(err).To(BeNil())
 			Expect(assessment).NotTo(BeNil())
 			defer func() { _ = svc.RemoveAssessment(*assessment.Id) }()
@@ -576,7 +602,7 @@ var _ = Describe("e2e-rvtools", func() {
 			Expect(err).To(BeNil())
 			defer func() { _ = os.Remove(tmpFile) }()
 
-			assessment, err = svc.CreateAssessmentFromRvtools("inventory-infra-test", tmpFile)
+			assessment, err = createAssessmentFromRVTools(svc, "inventory-infra-test", tmpFile)
 			Expect(err).To(BeNil())
 			Expect(assessment).NotTo(BeNil())
 			defer func() { _ = svc.RemoveAssessment(*assessment.Id) }()
@@ -604,7 +630,7 @@ var _ = Describe("e2e-rvtools", func() {
 			Expect(err).To(BeNil())
 			defer func() { _ = os.Remove(tmpFile) }()
 
-			assessment, err = svc.CreateAssessmentFromRvtools("inventory-resources-test", tmpFile)
+			assessment, err = createAssessmentFromRVTools(svc, "inventory-resources-test", tmpFile)
 			Expect(err).To(BeNil())
 			Expect(assessment).NotTo(BeNil())
 			defer func() { _ = svc.RemoveAssessment(*assessment.Id) }()
@@ -631,7 +657,7 @@ var _ = Describe("e2e-rvtools", func() {
 			Expect(err).To(BeNil())
 			defer func() { _ = os.Remove(tmpFile) }()
 
-			assessment, err = svc.CreateAssessmentFromRvtools("multi-cluster-test", tmpFile)
+			assessment, err = createAssessmentFromRVTools(svc, "multi-cluster-test", tmpFile)
 			Expect(err).To(BeNil())
 			Expect(assessment).NotTo(BeNil())
 			defer func() { _ = svc.RemoveAssessment(*assessment.Id) }()
@@ -669,7 +695,7 @@ var _ = Describe("e2e-rvtools", func() {
 			Expect(err).To(BeNil())
 			defer func() { _ = os.Remove(tmpFile) }()
 
-			assessment, err = svc.CreateAssessmentFromRvtools("cluster-totals-test", tmpFile)
+			assessment, err = createAssessmentFromRVTools(svc, "cluster-totals-test", tmpFile)
 			Expect(err).To(BeNil())
 			Expect(assessment).NotTo(BeNil())
 			defer func() { _ = svc.RemoveAssessment(*assessment.Id) }()
@@ -702,7 +728,7 @@ var _ = Describe("e2e-rvtools", func() {
 			Expect(err).To(BeNil())
 			defer func() { _ = os.Remove(tmpFile) }()
 
-			assessment, err = svc.CreateAssessmentFromRvtools("concerns-test", tmpFile)
+			assessment, err = createAssessmentFromRVTools(svc, "concerns-test", tmpFile)
 			Expect(err).To(BeNil())
 			Expect(assessment).NotTo(BeNil())
 			defer func() { _ = svc.RemoveAssessment(*assessment.Id) }()
@@ -720,30 +746,222 @@ var _ = Describe("e2e-rvtools", func() {
 			zap.S().Infof("============Successfully Passed: %s=====", CurrentSpecReport().LeafNodeText)
 		})
 	})
+
+	Context("transaction lifecycle", func() {
+		It("reuses the open create draft for uploads with the same assessment name", func() {
+			name := "rvtools-create-reuse-" + uuid.NewString()
+			firstVCenter := uuid.New()
+			firstContent, err := CreateValidTestExcel(firstVCenter)
+			Expect(err).NotTo(HaveOccurred())
+			firstFile, err := CreateTempExcelFile(firstContent)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(os.Remove, firstFile)
+
+			secondVCenter := uuid.New()
+			secondContent, err := CreateValidTestExcel(secondVCenter)
+			Expect(err).NotTo(HaveOccurred())
+			secondFile, err := CreateTempExcelFile(secondContent)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(os.Remove, secondFile)
+
+			firstDraft, err := svc.CreateRVToolsTransaction(name, firstFile)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(func() {
+				_ = svc.RollbackAssessmentTransaction(firstDraft.AssessmentId, firstDraft.TxId)
+			})
+			Expect(firstDraft.AssessmentId).NotTo(Equal(uuid.Nil))
+			Expect(firstDraft.TxId).NotTo(Equal(uuid.Nil))
+
+			secondDraft, err := svc.CreateRVToolsTransaction(name, secondFile)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(secondDraft.TxId).To(Equal(firstDraft.TxId))
+			Expect(secondDraft.AssessmentId).To(Equal(firstDraft.AssessmentId))
+
+			draft, err := waitForRVToolsJobs(svc, firstDraft)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(draft.Files).To(HaveValue(ConsistOf(
+				And(HaveField("Filename", filepath.Base(firstFile)), HaveField("Job.Status", v1alpha1.JobStatusCompleted)),
+				And(HaveField("Filename", filepath.Base(secondFile)), HaveField("Job.Status", v1alpha1.JobStatusCompleted)),
+			)))
+
+			published, err := svc.CommitAssessmentTransaction(firstDraft.AssessmentId, firstDraft.TxId)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(svc.RemoveAssessment, firstDraft.AssessmentId)
+			Expect(published.Id).To(HaveValue(Equal(firstDraft.AssessmentId)))
+			Expect(published.Vcenters).To(ConsistOf(
+				v1alpha1.SubResource{Id: firstVCenter.String()},
+				v1alpha1.SubResource{Id: secondVCenter.String()},
+			))
+			Expect(published.Data.Data.Vms.Total).To(Equal(4))
+		})
+
+		It("reuses the open update draft for uploads to the same assessment", func() {
+			initialVCenter := uuid.New()
+			initialContent, err := CreateValidTestExcel(initialVCenter)
+			Expect(err).NotTo(HaveOccurred())
+			initialFile, err := CreateTempExcelFile(initialContent)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(os.Remove, initialFile)
+
+			initial, err := createAssessmentFromRVTools(svc, "rvtools-update-reuse-"+uuid.NewString(), initialFile)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(initial.Id).NotTo(BeNil())
+			assessmentID := *initial.Id
+			DeferCleanup(svc.RemoveAssessment, assessmentID)
+
+			firstVCenter := uuid.New()
+			firstContent, err := CreateValidTestExcel(firstVCenter)
+			Expect(err).NotTo(HaveOccurred())
+			firstFile, err := CreateTempExcelFile(firstContent)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(os.Remove, firstFile)
+
+			secondVCenter := uuid.New()
+			secondContent, err := CreateValidTestExcel(secondVCenter)
+			Expect(err).NotTo(HaveOccurred())
+			secondFile, err := CreateTempExcelFile(secondContent)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(os.Remove, secondFile)
+
+			firstDraft, err := svc.StartAssessmentTransaction(assessmentID, firstFile)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(func() {
+				_ = svc.RollbackAssessmentTransaction(firstDraft.AssessmentId, firstDraft.TxId)
+			})
+
+			Expect(firstDraft.AssessmentId).To(Equal(assessmentID))
+			Expect(firstDraft.TxId).NotTo(Equal(uuid.Nil))
+
+			secondDraft, err := svc.StartAssessmentTransaction(assessmentID, secondFile)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(func() {
+				_ = svc.RollbackAssessmentTransaction(secondDraft.AssessmentId, secondDraft.TxId)
+			})
+			Expect(secondDraft.TxId).To(Equal(firstDraft.TxId))
+			Expect(secondDraft.AssessmentId).To(Equal(assessmentID))
+
+			draft, err := waitForRVToolsJobs(svc, firstDraft)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(draft.Files).To(HaveValue(ConsistOf(
+				And(HaveField("Filename", filepath.Base(firstFile)), HaveField("Job.Status", v1alpha1.JobStatusCompleted)),
+				And(HaveField("Filename", filepath.Base(secondFile)), HaveField("Job.Status", v1alpha1.JobStatusCompleted)),
+			)))
+
+			published, err := svc.CommitAssessmentTransaction(assessmentID, firstDraft.TxId)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(published.Id).To(HaveValue(Equal(assessmentID)))
+			Expect(published.Vcenters).To(ConsistOf(
+				v1alpha1.SubResource{Id: initialVCenter.String()},
+				v1alpha1.SubResource{Id: firstVCenter.String()},
+				v1alpha1.SubResource{Id: secondVCenter.String()},
+			))
+			Expect(published.Data.Data.Vms.Total).To(Equal(6))
+		})
+
+		It("removes expired drafts through scheduled cleanup", func(ctx SpecContext) {
+			expiredName := "rvtools-expiry-" + uuid.NewString()
+			expiredContent, err := CreateValidTestExcel(uuid.New())
+			Expect(err).NotTo(HaveOccurred())
+			expiredFile, err := CreateTempExcelFile(expiredContent)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(os.Remove, expiredFile)
+
+			expired, err := svc.CreateRVToolsTransaction(expiredName, expiredFile)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(func() {
+				_ = svc.RollbackAssessmentTransaction(expired.AssessmentId, expired.TxId)
+			})
+			_, err = waitForRVToolsJobs(svc, expired)
+			Expect(err).NotTo(HaveOccurred())
+
+			activeVCenter := uuid.New()
+			activeContent, err := CreateValidTestExcel(activeVCenter)
+			Expect(err).NotTo(HaveOccurred())
+			activeFile, err := CreateTempExcelFile(activeContent)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(os.Remove, activeFile)
+
+			active, err := svc.CreateRVToolsTransaction("rvtools-active-"+uuid.NewString(), activeFile)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(func() {
+				_ = svc.RollbackAssessmentTransaction(active.AssessmentId, active.TxId)
+			})
+			_, err = waitForRVToolsJobs(svc, active)
+			Expect(err).NotTo(HaveOccurred())
+
+			status, err := svc.CheckAssessmentName(expiredName)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(status).To(Equal(http.StatusConflict))
+
+			queryCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			defer cancel()
+			output, err := suiteInfra.ExecPostgresQuery(queryCtx, fmt.Sprintf(makeTransactionExpiredStm, expired.TxId))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(strings.TrimSpace(output)).To(Equal(expired.TxId.String()))
+
+			Eventually(func() error {
+				_, err := svc.GetAssessmentTransaction(expired.AssessmentId, expired.TxId)
+				return err
+			}).WithContext(ctx).WithTimeout(2 * time.Minute).WithPolling(time.Second).
+				Should(MatchError(ContainSubstring("status code: 404")))
+			status, err = svc.CheckAssessmentName(expiredName)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(status).To(Equal(http.StatusOK))
+
+			published, err := svc.CommitAssessmentTransaction(active.AssessmentId, active.TxId)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(svc.RemoveAssessment, active.AssessmentId)
+			Expect(published.Id).To(HaveValue(Equal(active.AssessmentId)))
+			Expect(published.Vcenters).To(ConsistOf(v1alpha1.SubResource{Id: activeVCenter.String()}))
+			Expect(published.Data.Data.Vms.Total).To(Equal(2))
+		})
+	})
 })
 
-func waitForRVToolsJob(svc PlannerService, jobID int64) (*v1alpha1.Job, error) {
+func createAssessmentFromRVTools(svc PlannerService, name, filename string) (*v1alpha1.AssessmentV2, error) {
+	tx, err := svc.CreateRVToolsTransaction(name, filename)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := waitForRVToolsJobs(svc, tx); err != nil {
+		return nil, err
+	}
+	return svc.CommitAssessmentTransaction(tx.AssessmentId, tx.TxId)
+}
+
+func waitForRVToolsJobs(svc PlannerService, tx *v1alpha1.AssessmentTransaction) (*v1alpha1.AssessmentTransaction, error) {
 	deadline := time.Now().Add(time.Minute)
 	for {
-		job, err := svc.GetJob(jobID)
+		current, err := svc.GetAssessmentTransaction(tx.AssessmentId, tx.TxId)
 		if err != nil {
-			return nil, fmt.Errorf("get RVTools job %d: %w", jobID, err)
+			return nil, fmt.Errorf("waiting for RVTools transaction %s: %w", tx.TxId, err)
+		}
+		if current.Files == nil || len(*current.Files) == 0 {
+			return nil, fmt.Errorf("RVTools transaction %s returned no file jobs", tx.TxId)
 		}
 
-		switch job.Status {
-		case v1alpha1.JobStatusCompleted:
-			return job, nil
-		case v1alpha1.JobStatusFailed:
-			if job.Error != nil {
-				return job, fmt.Errorf("RVTools job %d failed: %s", jobID, *job.Error)
+		completed := true
+		for _, file := range *current.Files {
+			switch file.Job.Status {
+			case v1alpha1.JobStatusCompleted:
+			case v1alpha1.JobStatusPending, v1alpha1.JobStatusParsing, v1alpha1.JobStatusValidating:
+				completed = false
+			case v1alpha1.JobStatusFailed:
+				if file.Job.Error != nil && *file.Job.Error != "" {
+					return nil, fmt.Errorf("RVTools job %d for %q failed: %s", file.Job.Id, file.Filename, *file.Job.Error)
+				}
+				return nil, fmt.Errorf("RVTools job %d for %q failed", file.Job.Id, file.Filename)
+			case v1alpha1.JobStatusCancelled:
+				return nil, fmt.Errorf("RVTools job %d for %q was cancelled", file.Job.Id, file.Filename)
+			default:
+				return nil, fmt.Errorf("unexpected RVTools job %d status: %s", file.Job.Id, file.Job.Status)
 			}
-			return job, fmt.Errorf("RVTools job %d failed", jobID)
-		case v1alpha1.JobStatusCancelled:
-			return job, fmt.Errorf("RVTools job %d was cancelled", jobID)
 		}
-
+		if completed {
+			return current, nil
+		}
 		if time.Now().After(deadline) {
-			return job, fmt.Errorf("timed out waiting for RVTools job %d", jobID)
+			return nil, fmt.Errorf("timed out waiting for RVTools transaction %s", tx.TxId)
 		}
 		time.Sleep(time.Second)
 	}

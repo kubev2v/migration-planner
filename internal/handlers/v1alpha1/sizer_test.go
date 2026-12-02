@@ -46,6 +46,10 @@ func (m *MockStore) Assessment() store.Assessment {
 	return &MockAssessmentStore{store: m}
 }
 
+func (m *MockStore) Transaction() store.AssessmentTransaction {
+	return nil
+}
+
 func (m *MockStore) Authz() store.Authz {
 	return nil
 }

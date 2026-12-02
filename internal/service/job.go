@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/kubev2v/migration-planner/api/v1alpha1"
 	"github.com/kubev2v/migration-planner/internal/service/mappers"
@@ -14,6 +15,13 @@ import (
 	"github.com/kubev2v/migration-planner/pkg/log"
 	"github.com/riverqueue/river"
 )
+
+type JobServicer interface {
+	CreateRVToolsJob(ctx context.Context, args model.RVToolsJobArgs) (*v1alpha1.Job, error)
+	ListJobs(ctx context.Context, filter *JobFilter) ([]mappers.JobForm, error)
+	GetJob(ctx context.Context, jobID int64, orgID, username string) (*v1alpha1.Job, error)
+	CancelJob(ctx context.Context, jobID int64, orgID, username string) (*v1alpha1.Job, error)
+}
 
 type JobService struct {
 	riverClient *river.Client[pgx.Tx]
@@ -32,11 +40,13 @@ func NewJobService(s store.Store, riverClient *river.Client[pgx.Tx], queue strin
 }
 
 func (s *JobService) CreateRVToolsJob(ctx context.Context, args model.RVToolsJobArgs) (*v1alpha1.Job, error) {
+	// TODO: Return mappers jobs from CreateRVToolsJob, GetJob, and CancelJob and map them to API jobs in the handlers.
+	// We can use the JobForm as the jobs domain model
 	logger := s.logger.WithContext(ctx)
 	tracer := logger.Operation("create_rvtools_job").
-		WithString("name", args.Name).
 		WithString("org_id", args.OrgID).
 		WithString("username", args.Username).
+		WithUUID("transaction_id", args.TransactionID).
 		Build()
 
 	insertedJob, err := s.riverClient.Insert(ctx, args, &river.InsertOpts{Queue: s.queue, MaxAttempts: 1})
@@ -45,14 +55,38 @@ func (s *JobService) CreateRVToolsJob(ctx context.Context, args model.RVToolsJob
 		return nil, fmt.Errorf("inserting job: %w", err)
 	}
 
-	tracer.Success().WithParam("job_id", insertedJob.Job.ID).Log()
+	tracer.Success().WithParam("job_id", insertedJob.Job.ID).WithUUID("transaction_id", args.TransactionID).Log()
 
 	jobForm := mappers.JobForm{
 		ID:       insertedJob.Job.ID,
 		State:    insertedJob.Job.State,
 		Metadata: model.RVToolsJobMetadata{},
+		Filename: args.Filename,
 	}
 	return jobForm.ToAPIJob(), nil
+}
+
+func (s *JobService) ListJobs(ctx context.Context, filter *JobFilter) ([]mappers.JobForm, error) {
+	storeFilter := store.NewJobQueryFilter()
+	if filter != nil && filter.TransactionID != nil {
+		storeFilter.WithTransactionID(*filter.TransactionID)
+	}
+
+	rows, err := s.jobStore.List(ctx, storeFilter)
+	if err != nil {
+		return nil, err
+	}
+
+	jobs := make([]mappers.JobForm, len(rows))
+	for i := range rows {
+		row := &rows[i]
+		var args model.RVToolsJobArgs
+		if err := json.Unmarshal(row.ArgsJSON, &args); err != nil {
+			return nil, fmt.Errorf("parsing job %d args: %w", row.ID, err)
+		}
+		jobs[i] = *jobFromRow(row, args.Filename)
+	}
+	return jobs, nil
 }
 
 func (s *JobService) GetJob(ctx context.Context, jobID int64, orgID, username string) (*v1alpha1.Job, error) {
@@ -80,17 +114,7 @@ func (s *JobService) GetJob(ctx context.Context, jobID int64, orgID, username st
 		return nil, NewErrJobForbidden(jobID)
 	}
 
-	var metadata model.RVToolsJobMetadata
-	if len(jobRow.MetadataJSON) > 0 {
-		_ = json.Unmarshal(jobRow.MetadataJSON, &metadata)
-	}
-
-	jobForm := mappers.JobForm{
-		ID:       jobRow.ID,
-		State:    jobRow.State,
-		Metadata: metadata,
-	}
-	job := jobForm.ToAPIJob()
+	job := jobFromRow(jobRow, args.Filename).ToAPIJob()
 	tracer.Success().WithString("status", string(job.Status)).Log()
 
 	return job, nil
@@ -129,4 +153,25 @@ func (s *JobService) CancelJob(ctx context.Context, jobID int64, orgID, username
 	tracer.Success().Log()
 
 	return s.GetJob(ctx, jobID, orgID, username)
+}
+
+func jobFromRow(row *store.JobRow, filename string) *mappers.JobForm {
+	var metadata model.RVToolsJobMetadata
+	if len(row.MetadataJSON) > 0 {
+		_ = json.Unmarshal(row.MetadataJSON, &metadata)
+	}
+	return &mappers.JobForm{ID: row.ID, State: row.State, Metadata: metadata, Filename: filename}
+}
+
+type JobFilter struct {
+	TransactionID *uuid.UUID
+}
+
+func NewJobFilter() *JobFilter {
+	return &JobFilter{}
+}
+
+func (f *JobFilter) WithTransactionID(transactionID uuid.UUID) *JobFilter {
+	f.TransactionID = &transactionID
+	return f
 }

@@ -106,7 +106,7 @@ func TestRVToolsWorkerReadableErrors(t *testing.T) {
 			worker := NewRVToolsWorker(&workerStore{jobs: jobs}, nil, nil)
 			err := worker.Work(context.Background(), &river.Job[model.RVToolsJobArgs]{
 				JobRow: &rivertype.JobRow{ID: 1},
-				Args:   model.RVToolsJobArgs{Name: "assessment: with a colon", File: path},
+				Args:   model.RVToolsJobArgs{File: path},
 			})
 			require.Error(t, err)
 			var processing *duckdb_parser.RVToolsProcessingError

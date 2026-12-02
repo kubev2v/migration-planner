@@ -340,6 +340,22 @@ func AssessmentToV2API(assessment *svcmodel.Assessment) api.AssessmentV2 {
 	return apiAssessment
 }
 
+func AssessmentTransactionToAPI(transaction svcmodel.AssessmentTransaction, jobs []mappers.JobForm) api.AssessmentTransaction {
+	files := make([]api.TransactionFile, len(jobs))
+	for i, job := range jobs {
+		files[i] = api.TransactionFile{
+			Filename: job.Filename,
+			Job:      *job.ToAPIJob(),
+		}
+	}
+
+	return api.AssessmentTransaction{
+		AssessmentId: transaction.AssessmentID,
+		TxId:         transaction.ID,
+		Files:        &files,
+	}
+}
+
 func AssessmentSummaryToApi(a svcmodel.AssessmentSummary) api.AssessmentV2Summary {
 	result := api.AssessmentV2Summary{
 		Id:             a.ID,

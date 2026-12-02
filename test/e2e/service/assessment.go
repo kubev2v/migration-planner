@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/kubev2v/migration-planner/api/v1alpha1"
@@ -52,67 +52,21 @@ func (s *plannerService) CreateAssessment(name, sourceType string, sourceId *uui
 	return parsed.JSON201, nil
 }
 
-func (s *plannerService) CreateAssessmentFromRvtools(name, filepath string) (*v1alpha1.AssessmentV2, error) {
-	zap.S().Infof("[PlannerService] Create assessment from RVTools (async) [user: %s, organization: %s]", s.credentials.Username, s.credentials.Organization)
-
-	// Create the async job
-	job, err := s.CreateRVToolsJob(name, filepath)
+func (s *plannerService) CreateRVToolsTransaction(name, filename string) (*v1alpha1.AssessmentTransaction, error) {
+	res, err := s.api.MultipartRequest(apiV2AssessmentsRVToolsPath, filename, name)
 	if err != nil {
 		return nil, err
 	}
-
-	// Poll until completed or failed
-	const maxRetries = 60
-	const pollInterval = time.Second
-
-	for i := 0; i < maxRetries; i++ {
-		job, err = s.GetJob(job.Id)
-		if err != nil {
-			return nil, fmt.Errorf("failed to get job status: %w", err)
-		}
-
-		switch job.Status {
-		case v1alpha1.JobStatusCompleted:
-			if job.AssessmentId == nil {
-				return nil, fmt.Errorf("job completed but no assessment ID returned")
-			}
-			return s.GetAssessment(*job.AssessmentId)
-		case v1alpha1.JobStatusFailed:
-			errMsg := "unknown error"
-			if job.Error != nil {
-				errMsg = *job.Error
-			}
-			return nil, fmt.Errorf("job failed: %s", errMsg)
-		case v1alpha1.JobStatusCancelled:
-			return nil, fmt.Errorf("job was cancelled")
-		case v1alpha1.JobStatusPending, v1alpha1.JobStatusParsing, v1alpha1.JobStatusValidating:
-			// Still processing, continue polling
-			zap.S().Infof("[PlannerService] Job %d status: %s, waiting...", job.Id, job.Status)
-			time.Sleep(pollInterval)
-		default:
-			return nil, fmt.Errorf("unknown job status: %s", job.Status)
-		}
-	}
-
-	return nil, fmt.Errorf("job timed out after %d seconds", maxRetries)
-}
-
-// CreateRVToolsJob creates a new async RVTools processing job
-func (s *plannerService) CreateRVToolsJob(name, filepath string) (*v1alpha1.Job, error) {
-	zap.S().Infof("[PlannerService] Create RVTools job [user: %s, organization: %s]", s.credentials.Username, s.credentials.Organization)
-
-	res, err := s.api.MultipartRequest(apiV2AssessmentsRVToolsPath, filepath, name)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = res.Body.Close() }()
 	parsed, err := internalclient.ParseCreateRVToolsAssessmentV2Response(res)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create RVTools job. status: %d, err: %v", res.StatusCode, err)
+		return nil, fmt.Errorf("decode RVTools create response with status code %d: %w", res.StatusCode, err)
 	}
 
-	if parsed.HTTPResponse.StatusCode != http.StatusAccepted {
-		return nil, fmt.Errorf("failed to create RVTools job. bad res status code: %d. res body: %v", res.StatusCode, string(parsed.Body))
+	if parsed.StatusCode() != http.StatusAccepted {
+		return nil, fmt.Errorf("create RVTools transaction: status code: %d, body: %s", res.StatusCode, parsed.Body)
+	}
+	if parsed.JSON202 == nil {
+		return nil, fmt.Errorf("create RVTools transaction: missing transaction response")
 	}
 	return parsed.JSON202, nil
 }
@@ -295,29 +249,94 @@ func (s *plannerService) GetAssessmentSummary(id uuid.UUID) (*v1alpha1.Assessmen
 	return nil, fmt.Errorf("assessment %s not found in v2 assessment list", id)
 }
 
-// UploadRVToolsToAssessment uploads another vCenter inventory to an assessment through the v2 API.
-func (s *plannerService) UploadRVToolsToAssessment(id uuid.UUID, filepath string) (*v1alpha1.Job, error) {
-	endpoint := path.Join(apiV2AssessmentsPath, id.String(), "rvtools")
-	res, err := s.api.MultipartPutRequest(endpoint, filepath)
+func (s *plannerService) CheckAssessmentName(name string) (int, error) {
+	query := url.Values{"name": {name}}
+	res, err := s.api.request(http.MethodHead, apiV2AssessmentsPath+"?"+query.Encode(), nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	return res.StatusCode, nil
+}
+
+func (s *plannerService) StartAssessmentTransaction(id uuid.UUID, filename string) (*v1alpha1.AssessmentTransaction, error) {
+	res, err := s.api.MultipartPutRequest(path.Join(apiV2AssessmentsPath, id.String()), filename)
 	if err != nil {
 		return nil, err
 	}
-
-	defer func() { _ = res.Body.Close() }()
-
-	body, err := io.ReadAll(res.Body)
+	parsed, err := internalclient.ParseStartAssessmentTransactionResponse(res)
 	if err != nil {
-		return nil, fmt.Errorf("upload RVTools to assessment: failed to read response: %w", err)
+		return nil, fmt.Errorf("decode RVTools update response with status code %d: %w", res.StatusCode, err)
 	}
-	if res.StatusCode != http.StatusAccepted {
-		return nil, fmt.Errorf("upload RVTools to assessment: unexpected status code: %d. response body: %s", res.StatusCode, string(body))
+	if parsed.StatusCode() != http.StatusAccepted {
+		return nil, fmt.Errorf("start assessment transaction: status code: %d, body: %s", res.StatusCode, parsed.Body)
 	}
+	if parsed.JSON202 == nil {
+		return nil, fmt.Errorf("start assessment transaction: missing transaction response")
+	}
+	return parsed.JSON202, nil
+}
 
-	var job v1alpha1.Job
-	if err := json.Unmarshal(body, &job); err != nil {
-		return nil, fmt.Errorf("upload RVTools to assessment: failed to decode job response: %w", err)
+func (s *plannerService) GetAssessmentTransaction(id, txID uuid.UUID) (*v1alpha1.AssessmentTransaction, error) {
+	res, err := s.api.GetRequest(path.Join(apiV2AssessmentsPath, id.String(), "transactions", txID.String()))
+	if err != nil {
+		return nil, err
 	}
-	return &job, nil
+	parsed, err := internalclient.ParseGetAssessmentTransactionResponse(res)
+	if err != nil {
+		return nil, fmt.Errorf("decode assessment transaction response with status code %d: %w", res.StatusCode, err)
+	}
+	if parsed.StatusCode() != http.StatusOK {
+		return nil, fmt.Errorf("get assessment transaction: status code: %d, body: %s", res.StatusCode, parsed.Body)
+	}
+	if parsed.JSON200 == nil {
+		return nil, fmt.Errorf("get assessment transaction: missing transaction response")
+	}
+	return parsed.JSON200, nil
+}
+
+func (s *plannerService) UploadAssessmentTransactionFile(id, txID uuid.UUID, filename string) error {
+	res, err := s.api.MultipartPutRequest(path.Join(apiV2AssessmentsPath, id.String(), "transactions", txID.String()), filename)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusNoContent {
+		body, _ := io.ReadAll(res.Body)
+		return fmt.Errorf("upload assessment transaction file: status code: %d, body: %s", res.StatusCode, body)
+	}
+	return nil
+}
+
+func (s *plannerService) CommitAssessmentTransaction(id, txID uuid.UUID) (*v1alpha1.AssessmentV2, error) {
+	res, err := s.api.PostRequest(path.Join(apiV2AssessmentsPath, id.String(), "transactions", txID.String()), nil)
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := internalclient.ParseCommitAssessmentTransactionResponse(res)
+	if err != nil {
+		return nil, fmt.Errorf("decode assessment commit response with status code %d: %w", res.StatusCode, err)
+	}
+	if parsed.StatusCode() != http.StatusOK {
+		return nil, fmt.Errorf("commit assessment transaction: status code: %d, body: %s", res.StatusCode, parsed.Body)
+	}
+	if parsed.JSON200 == nil {
+		return nil, fmt.Errorf("commit assessment transaction: missing assessment response")
+	}
+	return parsed.JSON200, nil
+}
+
+func (s *plannerService) RollbackAssessmentTransaction(id, txID uuid.UUID) error {
+	res, err := s.api.DeleteRequest(path.Join(apiV2AssessmentsPath, id.String(), "transactions", txID.String()))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusNoContent {
+		body, _ := io.ReadAll(res.Body)
+		return fmt.Errorf("rollback assessment transaction: status code: %d, body: %s", res.StatusCode, body)
+	}
+	return nil
 }
 
 func (s *plannerService) GetVCenter(assessmentID uuid.UUID, vcenterID string) (*v1alpha1.AssessmentVCenterV2, error) {

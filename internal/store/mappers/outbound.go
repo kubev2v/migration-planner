@@ -33,25 +33,30 @@ func AssessmentFromStore(a *storemodel.Assessment) (model.Assessment, error) {
 	}, nil
 }
 
-func assessmentInventoriesFromStore(inventories []storemodel.AssessmentInventory) (model.AssessmentInventory, []model.AssessmentInventory, error) {
-	var main model.AssessmentInventory
-	mainFound := false
-	subsets := make([]model.AssessmentInventory, 0)
-	for _, stored := range inventories {
-		inv, err := AssessmentInventoryFromStore(stored)
-		if err != nil {
-			return model.AssessmentInventory{}, nil, fmt.Errorf("failed to convert inventory %q: %w", stored.Name, err)
-		}
-		if inv.IsSubset {
-			subsets = append(subsets, inv)
-			continue
-		}
-		if !mainFound {
-			main = inv
-			mainFound = true
-		}
+// AssessmentTransactionFromStore decodes a transaction and its staged inventories.
+func AssessmentTransactionFromStore(stored *storemodel.AssessmentTransaction) (model.AssessmentTransaction, error) {
+	result := model.AssessmentTransaction{
+		ID:             stored.ID,
+		AssessmentID:   stored.AssessmentID,
+		AssessmentName: stored.AssessmentName,
+		OrgID:          stored.OrgID,
+		Username:       stored.Username,
+		OwnerFirstName: stored.OwnerFirstName,
+		OwnerLastName:  stored.OwnerLastName,
+		Operation:      model.AssessmentOperation(stored.Operation),
+		CreatedAt:      stored.CreatedAt,
+		ExpiresAt:      stored.ExpiresAt,
+		Inventories:    make([]model.AssessmentInventory, 0, len(stored.Inventories)),
 	}
-	return main, subsets, nil
+	for _, row := range stored.Inventories {
+		inventory, err := assessmentTransactionInventoryFromStore(row)
+		if err != nil {
+			return model.AssessmentTransaction{}, fmt.Errorf("failed to convert staged inventory %q: %w", row.Name, err)
+		}
+		inventory.AssessmentID = stored.AssessmentID
+		result.Inventories = append(result.Inventories, inventory)
+	}
+	return result, nil
 }
 
 // AssessmentInventoryFromStore converts a persistence inventory snapshot to the
@@ -181,4 +186,45 @@ func SharingFromStore(sharing *storemodel.Sharing) *model.Sharing {
 		}
 	}
 	return result
+}
+
+func assessmentInventoriesFromStore(inventories []storemodel.AssessmentInventory) (model.AssessmentInventory, []model.AssessmentInventory, error) {
+	var main model.AssessmentInventory
+	mainFound := false
+	subsets := make([]model.AssessmentInventory, 0)
+	for _, stored := range inventories {
+		inv, err := AssessmentInventoryFromStore(stored)
+		if err != nil {
+			return model.AssessmentInventory{}, nil, fmt.Errorf("failed to convert inventory %q: %w", stored.Name, err)
+		}
+		if inv.IsSubset {
+			subsets = append(subsets, inv)
+			continue
+		}
+		if !mainFound {
+			main = inv
+			mainFound = true
+		}
+	}
+	return main, subsets, nil
+}
+
+func assessmentTransactionInventoryFromStore(row storemodel.AssessmentTransactionInventory) (model.AssessmentInventory, error) {
+	inventory, err := UnmarshalInventory(row.Inventory, row.Version)
+	if err != nil {
+		return model.AssessmentInventory{}, err
+	}
+	return model.AssessmentInventory{
+		ID:              row.ID,
+		CreatedAt:       row.CreatedAt,
+		Name:            row.Name,
+		IsSubset:        true,
+		VCenterID:       row.VCenterID,
+		VMsCount:        row.VMsCount,
+		HostsCount:      row.HostsCount,
+		NetworksCount:   row.NetworksCount,
+		DatastoresCount: row.DatastoresCount,
+		Version:         row.Version,
+		Inventory:       inventory,
+	}, nil
 }

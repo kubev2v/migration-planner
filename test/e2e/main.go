@@ -17,6 +17,8 @@ import (
 	"go.uber.org/zap"
 )
 
+var suiteInfra *infra.KindInfraManager
+
 func main() {
 	flag.StringVar(&config.Cfg.Infra.APIImage, "api-image", "quay.io/redhat-user-workloads/assisted-migration-tenant/migration-planner-api:latest", "Image ref (e.g. oma-api:e2e)")
 	flag.StringVar(&config.Cfg.Infra.ISOImage, "iso-image", "quay.io/redhat-user-workloads/assisted-migration-tenant/migration-planner-rhcos-iso:latest", "Image ref (e.g. oma-iso:e2e)")
@@ -45,25 +47,26 @@ func main() {
 }
 
 func run() error {
-	im, err := infra.NewKindInfraManager(config.Cfg.Infra)
+	var err error
+	suiteInfra, err = infra.NewKindInfraManager(config.Cfg.Infra)
 	if err != nil {
 		return fmt.Errorf("failed to create infra manager: %w", err)
 	}
 
 	defer func() {
-		_ = im.StopPortForwards()
+		_ = suiteInfra.StopPortForwards()
 		if !config.Cfg.Infra.KeepEnv {
-			_ = im.DeleteCluster()
+			_ = suiteInfra.DeleteCluster()
 		}
 	}()
 
 	if !config.Cfg.Infra.SkipSetup {
-		if err := setupInfra(context.Background(), im); err != nil {
+		if err := setupInfra(context.Background(), suiteInfra); err != nil {
 			return fmt.Errorf("infra setup failed: %w", err)
 		}
 	}
 
-	if err := im.SetupPortForwards(); err != nil {
+	if err := suiteInfra.SetupPortForwards(); err != nil {
 		return fmt.Errorf("failed to setup port-forwards: %w", err)
 	}
 

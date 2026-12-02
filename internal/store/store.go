@@ -16,6 +16,7 @@ type Store interface {
 	PrivateKey() PrivateKey
 	Label() Label
 	Assessment() Assessment
+	Transaction() AssessmentTransaction
 	ClusterSizingInput() ClusterSizingInput
 	AssessmentEnhancementData() AssessmentEnhancementData
 	Job() Job
@@ -35,6 +36,7 @@ type DataStore struct {
 	privateKey                PrivateKey
 	label                     Label
 	assessment                Assessment
+	transaction               AssessmentTransaction
 	cluster                   ClusterSizingInput
 	assessmentEnhancementData AssessmentEnhancementData
 	job                       Job
@@ -44,8 +46,6 @@ type DataStore struct {
 }
 
 func NewStore(db *gorm.DB) Store {
-	assessment := NewAssessmentStore(db)
-
 	return &DataStore{
 		agent:                     NewAgentSource(db),
 		source:                    NewSource(db),
@@ -53,7 +53,8 @@ func NewStore(db *gorm.DB) Store {
 		imageInfra:                NewImageInfraStore(db),
 		privateKey:                NewCacheKeyStore(NewPrivateKey(db)),
 		label:                     NewLabelStore(db),
-		assessment:                assessment,
+		assessment:                NewAssessmentStore(db),
+		transaction:               NewAssessmentTransactionStore(db),
 		cluster:                   NewClusterSizingInputStore(db),
 		assessmentEnhancementData: NewAssessmentEnhancementDataStore(db),
 		job:                       NewJobStore(db),
@@ -99,6 +100,10 @@ func (s *DataStore) Label() Label {
 
 func (s *DataStore) Assessment() Assessment {
 	return s.assessment
+}
+
+func (s *DataStore) Transaction() AssessmentTransaction {
+	return s.transaction
 }
 
 func (s *DataStore) ClusterSizingInput() ClusterSizingInput {
