@@ -18,6 +18,9 @@ when interruption is acceptable and test each image pair with populated data.
 
 ## Image compatibility
 
+New OVA deployments have a 15 GiB persistent data disk. Existing appliances
+keep their current disk size.
+
 The candidate image declares its oldest supported source version through the
 `io.kubev2v.oma.min-upgrade-version` label. The host compares that minimum with
 the running image's `org.opencontainers.image.version`, using `pkg/version`'s
