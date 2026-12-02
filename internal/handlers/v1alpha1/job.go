@@ -33,6 +33,7 @@ func (h *ServiceHandler) CreateRVToolsAssessment(ctx context.Context, request se
 	}
 
 	var name string
+	var filename string
 	var tempFilePath string
 	var fileSize int64
 	cleanup := true
@@ -63,6 +64,7 @@ partsLoop:
 			}
 			name = string(nameBytes)
 		case "file":
+			filename = part.FileName()
 			tmpFile, err := os.CreateTemp("", "rvtools-upload-*.xlsx")
 			if err != nil {
 				_ = part.Close()
@@ -119,6 +121,7 @@ partsLoop:
 		Name:          name,
 		OperationType: model.CreateOperationType,
 		File:          tempFilePath,
+		Filename:      filename,
 		OrgID:         user.Organization,
 		Username:      user.Username,
 		FirstName:     user.FirstName,

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -60,6 +61,9 @@ var _ = Describe("e2e-rvtools", func() {
 			assessment, err = svc.CreateAssessmentFromRvtools("assessment", tmpFile)
 			Expect(err).To(BeNil())
 			Expect(assessment).NotTo(BeNil())
+			assessmentID := assessment.Id
+			defer func() { _ = svc.RemoveAssessment(assessmentID) }()
+			Expect((*assessment.Snapshots[0].SubsetInventories)[0].Name).To(Equal(filepath.Base(tmpFile)))
 
 			// Change The Assessment name
 			assessment, err = svc.UpdateAssessment(assessment.Id, "assessment1")

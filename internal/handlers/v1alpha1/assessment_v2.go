@@ -33,6 +33,7 @@ func (h *ServiceHandler) CreateRVToolsAssessmentV2(ctx context.Context, request 
 	}
 
 	var name string
+	var filename string
 	var fileSize int64
 
 	canCleanup := true
@@ -68,6 +69,7 @@ func (h *ServiceHandler) CreateRVToolsAssessmentV2(ctx context.Context, request 
 			}
 			name = string(nameBytes)
 		case "file":
+			filename = part.FileName()
 			n, copyErr := io.Copy(tmpFile, io.LimitReader(part, maxUploadSize+1))
 			closeErr := tmpFile.Close()
 			_ = part.Close()
@@ -117,6 +119,7 @@ func (h *ServiceHandler) CreateRVToolsAssessmentV2(ctx context.Context, request 
 		Name:          name,
 		OperationType: model.CreateOperationType,
 		File:          tmpFile.Name(),
+		Filename:      filename,
 		OrgID:         user.Organization,
 		Username:      user.Username,
 		FirstName:     user.FirstName,
@@ -172,6 +175,7 @@ func (h *ServiceHandler) UploadRvtoolsToAssessment(ctx context.Context, request 
 	if part.FormName() != "file" {
 		return server.UploadRvtoolsToAssessment400JSONResponse{Message: "file is required"}, nil
 	}
+	filename := part.FileName()
 
 	tmpFile, err := os.CreateTemp("", "rvtools-upload-*.xlsx")
 	if err != nil {
@@ -229,6 +233,7 @@ func (h *ServiceHandler) UploadRvtoolsToAssessment(ctx context.Context, request 
 		AssessmentID:  request.Id,
 		OperationType: model.UpdateOperationType,
 		File:          tmpFile.Name(),
+		Filename:      filename,
 		OrgID:         user.Organization,
 		Username:      user.Username,
 		FirstName:     user.FirstName,
