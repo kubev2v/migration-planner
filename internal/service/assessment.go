@@ -545,7 +545,10 @@ func (as *AssessmentService) AggregateInventories(ctx context.Context, assessmen
 	if inventoryID == uuid.Nil {
 		inventoryID = uuid.New()
 	}
-	return svcmodel.NewAssessmentInventory(inventoryID, assessmentID, assessment.Name, svcmodel.InventoryVersionV2, false, aggregated), nil
+	return svcmodel.NewAssessmentInventory(
+		inventoryID, assessmentID, "",
+		svcmodel.InventoryVersionV2, false, aggregated,
+	), nil
 }
 
 func (f *AssessmentFilter) WithOffset(offset int) *AssessmentFilter {

@@ -94,12 +94,17 @@ func (w *RVToolsWorker) Work(ctx context.Context, job *river.Job[model.RVToolsJo
 		return err
 	}
 
+	inventoryName := job.Args.Filename
+
 	switch job.Args.OperationType {
 	case model.CreateOperationType:
 		logger.Step("creating_assessment").Log()
 		assessmentID := uuid.New()
 
-		assessmentInv := svcmodel.NewAssessmentInventory(uuid.New(), assessmentID, job.Args.Name, svcmodel.InventoryVersionV2, false, *result)
+		assessmentInv := svcmodel.NewAssessmentInventory(
+			uuid.New(), assessmentID, inventoryName,
+			svcmodel.InventoryVersionV2, false, *result,
+		)
 
 		// The initial aggregate is the same inventory as its first vCenter subset.
 		subsetInv := assessmentInv
@@ -147,7 +152,10 @@ func (w *RVToolsWorker) Work(ctx context.Context, job *river.Job[model.RVToolsJo
 		// Assessment itself is updated to update the "update_at" field.
 		logger.Step("updating_assessment").Log()
 
-		subsetInv := svcmodel.NewAssessmentInventory(uuid.New(), job.Args.AssessmentID, job.Args.Name, svcmodel.InventoryVersionV2, true, *result)
+		subsetInv := svcmodel.NewAssessmentInventory(
+			uuid.New(), job.Args.AssessmentID, inventoryName,
+			svcmodel.InventoryVersionV2, true, *result,
+		)
 
 		assessment, err := w.store.Assessment().Get(ctx, job.Args.AssessmentID)
 		if err != nil {
