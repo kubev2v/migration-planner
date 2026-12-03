@@ -12,11 +12,9 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/go-openapi/strfmt"
 	"github.com/golang-jwt/jwt/v4"
 	"github.com/google/uuid"
 	"github.com/kubev2v/migration-planner/internal/store/model"
-	"github.com/pkg/errors"
 )
 
 var jwtPayloadRegexp = regexp.MustCompile(`^.+\.(.+)\..+`)
@@ -34,21 +32,21 @@ const (
 	AppliancePathName = "appliance"
 )
 
-func GenerateDownloadURLByToken(baseUrl string, source *model.Source, name string) (string, *strfmt.DateTime, error) {
+func GenerateDownloadURLByToken(baseUrl string, source *model.Source, name string) (string, time.Time, error) {
 	token, err := JWTForSymmetricKey([]byte(source.ImageInfra.ImageTokenKey), ImageExpirationTime, source.ID.String(), uuid.NewString())
 	if err != nil {
-		return "", nil, errors.Wrap(err, "failed to sign image URL")
+		return "", time.Time{}, fmt.Errorf("failed to sign image URL: %w", err)
 	}
 
 	exp, err := ParseExpiration(token)
 	if err != nil {
-		return "", nil, err
+		return "", time.Time{}, err
 	}
 
 	path := fmt.Sprintf("%s/%s/%s", "/api/v1/image/bytoken/", token, name)
 	shortURL, err := buildURL(baseUrl, path, false, map[string]string{})
 	if err != nil {
-		return "", nil, err
+		return "", time.Time{}, err
 	}
 	return shortURL, exp, err
 }
@@ -69,39 +67,37 @@ func JWTForSymmetricKey(key []byte, expiration time.Duration, sub, downloadURLID
 func DownloadURLID(tokenString string) (string, error) {
 	token, _, err := new(jwt.Parser).ParseUnverified(tokenString, jwt.MapClaims{})
 	if err != nil {
-		return "", errors.Errorf("failed to parse download URL token: %v", err)
+		return "", fmt.Errorf("failed to parse download URL token: %v", err)
 	}
 
 	claims, ok := token.Claims.(jwt.MapClaims)
 	if !ok {
-		return "", errors.Errorf("malformed token claims in url")
+		return "", fmt.Errorf("malformed token claims in url")
 	}
 
 	downloadURLID, ok := claims["jti"].(string)
 	if !ok || downloadURLID == "" {
-		return "", errors.Errorf("token missing 'jti' claim")
+		return "", fmt.Errorf("token missing 'jti' claim")
 	}
 
 	return downloadURLID, nil
 }
 
-func ParseExpiration(tokenString string) (*strfmt.DateTime, error) {
+func ParseExpiration(tokenString string) (time.Time, error) {
 	token, _, err := new(jwt.Parser).ParseUnverified(tokenString, jwt.MapClaims{})
 	if err != nil {
-		return nil, err
+		return time.Time{}, err
 	}
 	claims, ok := token.Claims.(jwt.MapClaims)
 	if !ok {
-		return nil, errors.Errorf("malformed token claims in url")
+		return time.Time{}, fmt.Errorf("malformed token claims in url")
 	}
 	exp, ok := claims["exp"].(float64)
 	if !ok {
-		return nil, errors.Errorf("token missing 'exp' claim")
+		return time.Time{}, fmt.Errorf("token missing 'exp' claim")
 	}
-	expTime := time.Unix(int64(exp), 0)
-	expiresAt := strfmt.DateTime(expTime)
 
-	return &expiresAt, nil
+	return time.Unix(int64(exp), 0), nil
 }
 
 // HMACKey generates a hex string representing n random bytes
@@ -157,7 +153,7 @@ func IdFromJWT(jwt string) (string, error) {
 func buildURL(baseURL string, suffix string, insecure bool, params map[string]string) (string, error) {
 	base, err := url.Parse(baseURL)
 	if err != nil {
-		return "", errors.Wrap(err, "failed to parse image service base URL")
+		return "", fmt.Errorf("failed to parse image service base URL: %w", err)
 	}
 	downloadURL := url.URL{
 		Scheme: base.Scheme,

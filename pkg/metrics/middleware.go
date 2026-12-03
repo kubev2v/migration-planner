@@ -85,11 +85,6 @@ func (m Middleware) Handler(next http.Handler) http.Handler {
 	return http.HandlerFunc(fn)
 }
 
-// Collectors returns collector for your own collector registry.
-func (m Middleware) Collectors() []prometheus.Collector {
-	return []prometheus.Collector{m.requests, m.latency}
-}
-
 // MustRegisterDefault registers collectors to DefaultRegisterer. If you don't initialize the collector registry,
 // this method should be called before calling promhttp.Handler().
 func (m Middleware) MustRegisterDefault() {

@@ -118,8 +118,7 @@ func AssessmentSummaryFromStore(a storemodel.Assessment) model.AssessmentSummary
 }
 
 // UnmarshalInventory decodes both legacy v1 inventories (a bare InventoryData)
-// and v2 inventories into the structured domain Inventory. It mirrors
-// internal/util.UnmarshalInventory but targets the domain types.
+// and v2 inventories into the structured domain Inventory.
 func UnmarshalInventory(raw []byte, version uint) (model.Inventory, error) {
 	if len(raw) == 0 {
 		return model.Inventory{Clusters: make(map[string]model.InventoryData)}, nil

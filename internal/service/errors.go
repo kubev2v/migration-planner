@@ -47,18 +47,6 @@ func NewErrMemberNotFound(username string) *ErrResourceNotFound {
 	return &ErrResourceNotFound{fmt.Errorf("member %s not found", username)}
 }
 
-type ErrFileCorrupted struct {
-	error
-}
-
-func NewErrFileCorrupted(message string) *ErrFileCorrupted {
-	return &ErrFileCorrupted{fmt.Errorf("bad request: %s", message)}
-}
-
-func NewErrRVToolsFileCorrupted(message string) *ErrFileCorrupted {
-	return NewErrFileCorrupted(fmt.Sprintf("The provided RVTools file is corrupted: %s", message))
-}
-
 type ErrAgentUpdateForbidden struct {
 	error
 }

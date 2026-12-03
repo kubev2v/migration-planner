@@ -52,19 +52,6 @@ func NewDebugLogger(service string) *StructuredLogger {
 	return NewStructuredLogger(service, zapcore.DebugLevel)
 }
 
-// NewInfoLogger creates a new info-level structured logger for a specific service
-func NewInfoLogger(service string) *StructuredLogger {
-	return NewStructuredLogger(service, zapcore.InfoLevel)
-}
-
-// NewWarnLogger creates a new warn-level structured logger for a specific service
-func NewWarnLogger(service string) *StructuredLogger {
-	return NewStructuredLogger(service, zapcore.WarnLevel)
-}
-
-// DebugLogger is an alias for backward compatibility
-type DebugLogger = StructuredLogger
-
 // getLogFunc returns the appropriate logging function based on the configured level
 func (l *StructuredLogger) getLogFunc() func(msg string, fields ...zap.Field) {
 	switch l.level {
@@ -404,17 +391,6 @@ func NewGormLogger(service string, config gormlogger.Config) gormlogger.Interfac
 		logLevel: config.LogLevel,
 		config:   config,
 	}
-}
-
-// NewDefaultGormLogger creates a GORM logger with default configuration
-func NewDefaultGormLogger(service string) gormlogger.Interface {
-	return NewGormLogger(service, gormlogger.Config{
-		SlowThreshold:             200 * time.Millisecond,
-		LogLevel:                  gormlogger.Warn,
-		IgnoreRecordNotFoundError: false,
-		Colorful:                  false,
-		ParameterizedQueries:      false,
-	})
 }
 
 // LogMode implements gorm logger interface

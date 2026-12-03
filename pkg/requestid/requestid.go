@@ -30,13 +30,6 @@ func FromContext(ctx context.Context) string {
 	return ""
 }
 
-func FromContextPtr(ctx context.Context) *string {
-	if requestID, ok := ctx.Value(RequestIDKey).(string); ok {
-		return &requestID
-	}
-	return nil
-}
-
 // FromRequest extracts the request ID from the HTTP request context.
 // Returns empty string if request ID is not found.
 func FromRequest(r *http.Request) string {

@@ -307,12 +307,6 @@ func EnhancementDataAPIToModel(assessmentID uuid.UUID, data v1alpha1.Enhancement
 	return model, nil
 }
 
-func InventoryToForm(inventory v1alpha1.Inventory) mappers.InventoryForm {
-	return mappers.InventoryForm{
-		Data: inventory,
-	}
-}
-
 type manualCountInput struct {
 	label  string
 	number *json.Number
