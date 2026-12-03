@@ -34,7 +34,7 @@ jobs:
           echo 'bot-authors=["red-hat-konflux[bot]","dependabot[bot]","migration-planner-sync[bot]"]' >> $GITHUB_OUTPUT
 
       - name: Check out path filters
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Detect whether code validations are needed
         id: filter
@@ -73,7 +73,7 @@ jobs:
     if: github.event_name != 'merge_group' && needs.config.outputs.run-code-validations == 'true'
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       # Node required for setup-go post (cache save); needed when running with act
       - name: Set up Node
@@ -100,7 +100,7 @@ jobs:
     if: needs.config.outputs.run-code-validations == 'true'
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
@@ -125,7 +125,7 @@ jobs:
     if: needs.config.outputs.run-code-validations == 'true'
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       # APPLIANCE_VERSION is used both to pull the appliance image and to report
       # the version the service serves, so the tag and its label must agree.
@@ -162,7 +162,7 @@ jobs:
     if: github.event_name != 'merge_group' && needs.config.outputs.run-code-validations == 'true'
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
@@ -183,7 +183,7 @@ jobs:
     if: needs.config.outputs.run-code-validations == 'true'
     steps:
     - name: Check out code
-      uses: actions/checkout@v4
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
     - name: Set up Node
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
@@ -215,7 +215,7 @@ jobs:
     if: needs.config.outputs.run-code-validations == 'true'
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -232,7 +232,7 @@ jobs:
     if: needs.config.outputs.run-code-validations == 'true'
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Go
         uses: actions/setup-go@v5
