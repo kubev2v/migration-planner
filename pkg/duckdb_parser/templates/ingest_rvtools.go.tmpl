@@ -406,6 +406,93 @@ SELECT n."Host", h."Host ID", n."Network Device",
 FROM read_xlsx('{{.FilePath}}', sheet='vNIC', all_varchar=true) n
 LEFT JOIN rvtools_host_map h ON h.source_key = LOWER(TRIM(n."Host"));
 
+-- shortcut: literal VM is treated as unavailable; use original-cell reads if preserving that name becomes required.
+INSERT INTO physical_nic_connections ("Host ID", "NIC", "Switch", "Uplink")
+SELECT h."Host ID", n."Network Device", n."Switch", NULLIF(NULLIF(to_json(n)->>'Uplink port', ''), 'VM')
+FROM read_xlsx('{{.FilePath}}', sheet='vNIC', all_varchar=true) n
+LEFT JOIN rvtools_host_map h ON h.source_key = LOWER(TRIM(n."Host"))
+WHERE n."Switch" NOT IN ('', 'VM');
+
+-- The merge patch omits unknown teaming fields from the stored JSON.
+INSERT INTO host_network_policies ("Host ID", "Switch", "Switch Type", "Port Group", "Teaming")
+SELECT h."Host ID", p."Switch", 'standard', NULL,
+    json_merge_patch('{}', {'policy': NULLIF(NULLIF(p."Policy", ''), 'VM')})
+FROM read_xlsx('{{.FilePath}}', sheet='vSwitch', all_varchar=true) p
+LEFT JOIN rvtools_host_map h ON h.source_key = LOWER(TRIM(p."Host"))
+WHERE p."Switch" NOT IN ('', 'VM');
+
+INSERT INTO host_network_policies ("Host ID", "Switch", "Switch Type", "Port Group", "Teaming")
+SELECT h."Host ID", p."Switch", 'standard', p."Port Group",
+    json_merge_patch('{}', {'policy': NULLIF(NULLIF(p."Policy", ''), 'VM')})
+FROM read_xlsx('{{.FilePath}}', sheet='vPort', all_varchar=true) p
+LEFT JOIN rvtools_host_map h ON h.source_key = LOWER(TRIM(p."Host"))
+WHERE p."Switch" NOT IN ('', 'VM');
+
+-- Either sheet can identify a standard switch, even when it has no policy data.
+CREATE OR REPLACE TEMP TABLE rvtools_standard_switch_hosts (
+    host_key VARCHAR,
+    switch_name VARCHAR
+);
+
+INSERT INTO rvtools_standard_switch_hosts
+SELECT LOWER(TRIM("Host")), "Switch"
+FROM read_xlsx('{{.FilePath}}', sheet='vSwitch', all_varchar=true)
+WHERE "Switch" NOT IN ('', 'VM');
+
+INSERT INTO rvtools_standard_switch_hosts
+SELECT LOWER(TRIM("Host")), "Switch"
+FROM read_xlsx('{{.FilePath}}', sheet='vPort', all_varchar=true)
+WHERE "Switch" NOT IN ('', 'VM');
+
+-- RVTools reports switch names here. Retain links only for unique names in this workbook.
+CREATE OR REPLACE TEMP TABLE rvtools_distributed_switch_hosts AS
+SELECT DISTINCT h."Host ID", n."Switch"
+FROM read_xlsx('{{.FilePath}}', sheet='vNIC', all_varchar=true) n
+JOIN rvtools_host_map h ON h.source_key = LOWER(TRIM(n."Host"))
+JOIN (
+    SELECT "Switch"
+    FROM read_xlsx('{{.FilePath}}', sheet='dvSwitch', all_varchar=true)
+    WHERE "Switch" NOT IN ('', 'VM')
+    GROUP BY "Switch"
+    HAVING COUNT(*) = 1
+) s ON s."Switch" = n."Switch"
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM rvtools_standard_switch_hosts standard_switch
+    WHERE standard_switch.host_key = h.source_key
+        AND standard_switch.switch_name = n."Switch"
+);
+
+DROP TABLE IF EXISTS rvtools_standard_switch_hosts;
+
+INSERT INTO host_network_policies ("Host ID", "Switch", "Switch Type", "Port Group", "Port Group ID", "Teaming")
+SELECT DISTINCT c."Host ID", p."Switch", 'distributed', p."Port",
+    NULLIF(NULLIF(to_json(p)->>'Object ID', ''), 'VM'),
+    json_merge_patch('{}', {
+        'policy': NULLIF(NULLIF(p."Policy", ''), 'VM'),
+        'activeUplinks': CASE WHEN p."Active Uplink" NOT IN ('', 'VM') THEN
+            list_filter(list_transform(string_split(p."Active Uplink", ','), lambda x: TRIM(x)), lambda x: x NOT IN ('', 'VM')) END,
+        'standbyUplinks': CASE WHEN p."Standby Uplink" NOT IN ('', 'VM') THEN
+            list_filter(list_transform(string_split(p."Standby Uplink", ','), lambda x: TRIM(x)), lambda x: x NOT IN ('', 'VM')) END
+    })
+FROM read_xlsx('{{.FilePath}}', sheet='dvPort', all_varchar=true) p
+JOIN rvtools_distributed_switch_hosts c ON c."Switch" = p."Switch";
+
+INSERT INTO host_network_policies ("Host ID", "Switch", "Switch Type", "LACP")
+SELECT DISTINCT c."Host ID", p."Switch", 'distributed',
+    to_json([{
+        'name': COALESCE(NULLIF(NULLIF(p."LACP Name", ''), 'VM'), ''),
+        'mode': COALESCE(NULLIF(NULLIF(p."LACP Mode", ''), 'VM'), ''),
+        'loadBalanceAlgorithm': COALESCE(NULLIF(NULLIF(p."LACP Load Balance Alg.", ''), 'VM'), '')
+    }])
+FROM read_xlsx('{{.FilePath}}', sheet='dvSwitch', all_varchar=true) p
+JOIN rvtools_distributed_switch_hosts c ON c."Switch" = p."Switch"
+WHERE p."LACP Name" NOT IN ('', 'VM')
+    OR p."LACP Mode" NOT IN ('', 'VM')
+    OR p."LACP Load Balance Alg." NOT IN ('', 'VM');
+
+DROP TABLE IF EXISTS rvtools_distributed_switch_hosts;
+
 -- vHBA is optional in partial RVTools exports.
 CREATE OR REPLACE TEMP TABLE vhba_raw AS
 SELECT * FROM read_xlsx('{{.FilePath}}', sheet='vHBA', all_varchar=true);

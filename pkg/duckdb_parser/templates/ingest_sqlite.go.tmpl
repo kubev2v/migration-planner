@@ -250,6 +250,50 @@ SELECT h.ID, h.ID, nic.value->>'key',
     NULLIF(TRY_CAST(nic.value->>'linkSpeed' AS INTEGER), 0)
 FROM src.Host h, json_each(COALESCE(NULLIF(h.Network->'pNICs', 'null'::JSON), '[]'::JSON)) nic;
 
+-- Standard switches refer to physical NIC keys, while distributed members use device names.
+INSERT INTO physical_nic_connections ("Host ID", "NIC", "Switch", "Switch ID", "Switch Type")
+SELECT h.ID, nic.value->>'key', s.value->>'name', s.value->>'key', 'standard'
+FROM src.Host h,
+    json_each(COALESCE(NULLIF(h.Network->'switches', 'null'::JSON), '[]'::JSON)) s,
+    json_each(s.value->'pNICs') member,
+    json_each(COALESCE(NULLIF(h.Network->'pNICs', 'null'::JSON), '[]'::JSON)) nic
+WHERE (nic.value->>'key') = (member.value->>'$');
+
+INSERT INTO physical_nic_connections
+SELECT m.value->'Host'->>'id', nic.value->>'key', n.Name, n.ID, 'distributed', NULL,
+    NULLIF(link.value->>'uplinkPortKey', ''), NULLIF(link.value->>'uplinkPortGroupKey', '')
+FROM src.Network n,
+    json_each(n.Host) m,
+    json_each(m.value->'pNICLinks') link
+JOIN src.Host h ON h.ID = (m.value->'Host'->>'id'),
+    json_each(COALESCE(NULLIF(h.Network->'pNICs', 'null'::JSON), '[]'::JSON)) nic
+WHERE (nic.value->>'device') = (link.value->>'device');
+
+INSERT INTO host_network_policies ("Host ID", "Switch", "Switch ID", "Switch Type", "Teaming")
+SELECT h.ID, s.value->>'name', s.value->>'key', 'standard',
+    NULLIF(s.value->'teaming', 'null'::JSON)
+FROM src.Host h, json_each(COALESCE(NULLIF(h.Network->'switches', 'null'::JSON), '[]'::JSON)) s;
+
+INSERT INTO host_network_policies ("Host ID", "Switch", "Switch ID", "Switch Type", "Port Group", "Port Group ID", "Teaming")
+SELECT h.ID, s.value->>'name', s.value->>'key', 'standard',
+    p.value->>'name', p.value->>'key', NULLIF(p.value->'teaming', 'null'::JSON)
+FROM src.Host h,
+    json_each(COALESCE(NULLIF(h.Network->'portGroups', 'null'::JSON), '[]'::JSON)) p,
+    json_each(COALESCE(NULLIF(h.Network->'switches', 'null'::JSON), '[]'::JSON)) s
+WHERE (s.value->>'key') = (p.value->>'vSwitch');
+
+INSERT INTO host_network_policies ("Host ID", "Switch", "Switch ID", "Switch Type", "Teaming", "LACP")
+SELECT m.value->'Host'->>'id', n.Name, n.ID, 'distributed', n.Teaming, n.LACP
+FROM src.Network n, json_each(n.Host) m
+WHERE n.Variant = 'DvSwitch';
+
+INSERT INTO host_network_policies ("Host ID", "Switch", "Switch ID", "Switch Type", "Port Group", "Port Group ID", "Teaming")
+SELECT m.value->'Host'->>'id', s.Name, s.ID, 'distributed', n.Name, n.ID, n.Teaming
+FROM src.Network n
+JOIN src.Network s ON s.ID = (n.DVSwitch->>'id'),
+    json_each(s.Host) m
+WHERE n.Variant = 'DvPortGroup';
+
 INSERT INTO vhost ("Datacenter", "Cluster", "# Cores", "# CPU", "Object ID", "# Memory", "CPU Model", "Serial Number", "Model", "Vendor", "Host", "Config status",
     "VMotion support", "Storage VMotion support", "VI SDK UUID")
 SELECT
