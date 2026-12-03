@@ -209,7 +209,7 @@ spec:
             echo "Invalid release branch: $RELEASE_BRANCH" >&2
             exit 1
           fi
-          TAGS="${RELEASE_BRANCH}"
+          TAGS="${RELEASE_BRANCH} {{target_branch}}"
           echo "Computed RELEASE_TAGS: $TAGS"
           sed -i "s|ARG RELEASE_TAGS=\"\"|ARG RELEASE_TAGS=\"$TAGS\"|" "$(params.dockerfile)"
       - name: HERMETIC
