@@ -83,6 +83,15 @@ func IsKnownFormat(v string) bool {
 	return ok
 }
 
+// HasNumericVersion reports whether v is a known appliance version format that
+// carries numeric major/minor components. PR-channel versions (on-pr-<sha>)
+// have no numeric ordering and return false — they cannot serve as a minimum
+// upgrade gate.
+func HasNumericVersion(v string) bool {
+	p, ok := parseApplianceVersion(v)
+	return ok && p.hasNumerics
+}
+
 // SameChannel reports whether both versions have a known appliance format and
 // belong to the same release channel. Invalid versions are never comparable.
 func SameChannel(a, b string) bool {
