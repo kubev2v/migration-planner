@@ -109,7 +109,14 @@ network_adapter_links AS (
         -- Keep each adapter even when its port group cannot be uniquely identified.
         CASE
             WHEN COUNT(g.name) = 1 THEN MIN(CAST(g.port_group AS VARCHAR))
-        END AS port_group
+        END AS port_group,
+        CASE WHEN COUNT(g.name) = 1 THEN ANY_VALUE({
+            'id': g.id,
+            'host': g.host,
+            'type': g.type,
+            'switch_id': g.switch_id,
+            'switch_name': g.switch_name
+        }) END AS group_details
     FROM vnetwork n
     JOIN vinfo v ON n."VM ID" = v."VM ID"
     LEFT JOIN network_groups g

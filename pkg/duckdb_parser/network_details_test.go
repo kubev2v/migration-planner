@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
+	"github.com/georgysavva/scany/v2/sqlscan"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -50,7 +51,7 @@ var _ = Describe("Network topology", func() {
 
 	It("lists distributed switches by switch name instead of product name", func() {
 		ctx := context.Background()
-		parser, _, cleanup := setupTestParser(GinkgoTB(), nil)
+		parser, db, cleanup := setupTestParser(GinkgoTB(), nil)
 		DeferCleanup(cleanup)
 
 		vms := []map[string]string{{
@@ -69,12 +70,15 @@ var _ = Describe("Network topology", func() {
 		_, err := parser.IngestRvTools(ctx, createTestExcel(GinkgoTB(), sheets...))
 		Expect(err).To(Succeed())
 
-		networks, err := parser.Networks(ctx, Filters{}, Options{})
+		query, err := parser.builder.NetworkTopologyQuery()
 		Expect(err).To(Succeed())
-		Expect(networks).To(ConsistOf(
-			HaveField("Name", "Production"),
-			HaveField("Name", "Storage"),
-		))
+
+		var names []string
+		err = sqlscan.Select(ctx, db, &names, "WITH "+query+`
+			SELECT name FROM network_switches WHERE type = 'distributed'
+		`)
+		Expect(err).To(Succeed())
+		Expect(names).To(ConsistOf("Production", "Storage"))
 	})
 
 	Describe("VMkernel interfaces and topology from each source", func() {

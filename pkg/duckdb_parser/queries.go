@@ -70,7 +70,7 @@ func (p *Parser) Datastores(ctx context.Context, filters Filters, options Option
 	return results, nil
 }
 
-// Networks returns networks with optional filters and pagination.
+// Networks returns port groups in use with adapter counts and available details.
 func (p *Parser) Networks(ctx context.Context, filters Filters, options Options) ([]models.Network, error) {
 	q, err := p.builder.NetworkQuery(filters, options)
 	if err != nil {
