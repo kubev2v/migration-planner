@@ -33,7 +33,8 @@ type RVToolsJobArgs struct {
 	Name          string           `json:"name"`
 	OperationType JobOperationType `json:"op_type"`
 	AssessmentID  uuid.UUID        `json:"assessment_id"`
-	File          string           `json:"file"`
+	File          string           `json:"file"`               // Temporary path used for processing.
+	Filename      string           `json:"filename,omitempty"` // Uploaded filename used as the inventory name.
 	OrgID         string           `json:"org_id"`
 	Username      string           `json:"username"`
 	FirstName     string           `json:"first_name"`
