@@ -835,3 +835,61 @@ FROM vcluster_raw;
 -- "VM", the existing RVTools empty-value placeholder. A real cluster named
 -- exactly "VM" is therefore unsupported by this RVTools import.
 UPDATE vhost SET "Cluster" = '' WHERE "Cluster" = 'VM';
+
+-- Keep a stable empty source table when the optional vPartition sheet is absent.
+CREATE OR REPLACE TEMP TABLE vpartition_raw (
+    "VM ID" VARCHAR,
+    "VM" VARCHAR,
+    "Disk" VARCHAR,
+    "Capacity MiB" VARCHAR,
+    "Free MiB" VARCHAR,
+    "Datacenter" VARCHAR,
+    "Cluster" VARCHAR,
+    "Host" VARCHAR,
+    "VI SDK UUID" VARCHAR,
+    "vCenter UUID" VARCHAR
+);
+
+CREATE OR REPLACE TEMP TABLE vpartition_sheet_raw AS
+SELECT * FROM read_xlsx('{{.FilePath}}', sheet='vPartition', header=true, all_varchar=true);
+ALTER TABLE vpartition_sheet_raw ADD COLUMN IF NOT EXISTS "VM ID" VARCHAR;
+ALTER TABLE vpartition_sheet_raw ADD COLUMN IF NOT EXISTS "VM" VARCHAR;
+ALTER TABLE vpartition_sheet_raw ADD COLUMN IF NOT EXISTS "Disk" VARCHAR;
+ALTER TABLE vpartition_sheet_raw ADD COLUMN IF NOT EXISTS "Capacity MiB" VARCHAR;
+ALTER TABLE vpartition_sheet_raw ADD COLUMN IF NOT EXISTS "Free MiB" VARCHAR;
+ALTER TABLE vpartition_sheet_raw ADD COLUMN IF NOT EXISTS "Datacenter" VARCHAR;
+ALTER TABLE vpartition_sheet_raw ADD COLUMN IF NOT EXISTS "Cluster" VARCHAR;
+ALTER TABLE vpartition_sheet_raw ADD COLUMN IF NOT EXISTS "Host" VARCHAR;
+ALTER TABLE vpartition_sheet_raw ADD COLUMN IF NOT EXISTS "VI SDK UUID" VARCHAR;
+ALTER TABLE vpartition_sheet_raw ADD COLUMN IF NOT EXISTS "vCenter UUID" VARCHAR;
+
+INSERT INTO vpartition_raw
+SELECT "VM ID", "VM", "Disk", "Capacity MiB", "Free MiB", "Datacenter", "Cluster", "Host", "VI SDK UUID", "vCenter UUID"
+FROM vpartition_sheet_raw;
+DROP TABLE IF EXISTS vpartition_sheet_raw;
+
+WITH partitions AS (
+ SELECT rowid, NULLIF(TRIM("VM ID"), '') AS vm_id, "VM", "Datacenter", "Cluster", "Host",
+        COALESCE(
+            CASE WHEN LOWER(TRIM("VI SDK UUID")) NOT IN ('', 'vm') THEN TRIM("VI SDK UUID") END,
+            CASE WHEN LOWER(TRIM("vCenter UUID")) NOT IN ('', 'vm') THEN TRIM("vCenter UUID") END
+        ) AS source_uuid
+ FROM vpartition_raw
+), owners AS (
+ SELECT p.rowid AS partition_row, MIN(i."VM ID") AS vm_id
+ FROM partitions p JOIN vinfo i ON
+  (p.source_uuid IS NULL OR p.source_uuid = i."VI SDK UUID")
+  AND (
+   p.vm_id = i."VM ID" OR
+   (p.vm_id IS NULL AND p."VM" = i."VM"
+    AND (NULLIF(TRIM(p."Datacenter"), '') IS NULL OR p."Datacenter" = i."Datacenter")
+    AND (NULLIF(TRIM(p."Cluster"), '') IS NULL OR p."Cluster" = i."Cluster")
+    AND (NULLIF(TRIM(p."Host"), '') IS NULL OR p."Host" = i."Host"))
+  )
+ GROUP BY p.rowid HAVING COUNT(*) = 1
+)
+INSERT INTO vpartition ("VM ID", "Disk Path", "Filesystem Type", "Capacity MiB", "Free MiB")
+SELECT owner.vm_id, p."Disk", NULL, TRY_CAST(p."Capacity MiB" AS BIGINT), TRY_CAST(p."Free MiB" AS BIGINT)
+FROM vpartition_raw p JOIN owners owner ON owner.partition_row = p.rowid
+WHERE NULLIF(TRIM(p."Disk"), '') IS NOT NULL;
+DROP TABLE IF EXISTS vpartition_raw;

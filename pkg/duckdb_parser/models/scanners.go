@@ -429,3 +429,40 @@ func toBool(v interface{}) bool {
 	}
 	return false
 }
+
+// GuestDisks scans guest mount points independently from virtual disks.
+type GuestDisks []GuestDisk
+
+func (d *GuestDisks) Scan(value interface{}) error {
+	*d = make(GuestDisks, 0)
+	if value == nil {
+		return nil
+	}
+	items, ok := value.([]interface{})
+	if !ok {
+		return fmt.Errorf("GuestDisks.Scan: expected []interface{}, got %T", value)
+	}
+	for _, item := range items {
+		m, ok := item.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		path := toString(m["DiskPath"])
+		if strings.TrimSpace(path) == "" {
+			continue
+		}
+		disk := GuestDisk{DiskPath: path, FilesystemType: toString(m["FilesystemType"])}
+		if v, ok := m["Capacity"].(int64); ok {
+			disk.Capacity = &v
+		}
+		if v, ok := m["FreeSpace"].(int64); ok {
+			disk.FreeSpace = &v
+		}
+		if disk.Capacity != nil && disk.FreeSpace != nil {
+			used := max(*disk.Capacity-*disk.FreeSpace, int64(0))
+			disk.UsedSpace = &used
+		}
+		*d = append(*d, disk)
+	}
+	return nil
+}

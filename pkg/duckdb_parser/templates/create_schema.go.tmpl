@@ -118,6 +118,15 @@ ALTER TABLE vdisk ADD COLUMN IF NOT EXISTS "RDM LUN UUID Source" VARCHAR;
 ALTER TABLE vdisk ADD COLUMN IF NOT EXISTS "Thin Provisioned" BOOLEAN;
 ALTER TABLE vdisk ADD COLUMN IF NOT EXISTS "Eagerly Scrubbed" BOOLEAN;
 
+-- Agent collection migrations create this table in retained collections.
+CREATE TABLE IF NOT EXISTS vpartition (
+    "VM ID" VARCHAR,
+    "Disk Path" VARCHAR,
+    "Filesystem Type" VARCHAR,
+    "Capacity MiB" BIGINT,
+    "Free MiB" BIGINT
+);
+
 CREATE TABLE IF NOT EXISTS vnetwork (
     "VM ID" VARCHAR,
     "Network" VARCHAR,
