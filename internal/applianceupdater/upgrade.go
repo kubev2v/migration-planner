@@ -192,8 +192,8 @@ func (c *Coordinator) checkCompatibility(ctx context.Context, previous, candidat
 		return fmt.Errorf("running version %q and candidate version %q must have known formats in the same release channel", previous.Version, candidate.Version)
 	}
 	if minimum := candidate.MinUpgradeVersion; minimum != "" {
-		if !version.SameChannel(candidate.Version, minimum) {
-			return fmt.Errorf("candidate minimum upgrade version %q must have a known format in the candidate release channel", minimum)
+		if !version.HasNumericVersion(minimum) {
+			return fmt.Errorf("candidate minimum upgrade version %q must have a known appliance version format with numeric major/minor", minimum)
 		}
 		if !version.IsUpdateSupported(previous.Version, minimum) {
 			return fmt.Errorf("running version %q is below the candidate minimum upgrade version %q", previous.Version, minimum)
