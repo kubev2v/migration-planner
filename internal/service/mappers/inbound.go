@@ -237,17 +237,6 @@ func (f *AssessmentCreateForm) ToModel() svcmodel.Assessment {
 	}
 }
 
-type InventoryForm struct {
-	Data v1alpha1.Inventory
-}
-
-type AssessmentUpdateForm struct {
-	Name           *string
-	OwnerFirstName *string
-	OwnerLastName  *string
-	Inventory      []byte
-}
-
 // Job-related mappers
 
 // JobForm wraps data needed to create an API Job
@@ -338,12 +327,6 @@ type ResourceLimitsForm struct {
 type OverCommitRatioForm struct {
 	CPU    float64
 	Memory float64
-}
-
-type InventoryTotalsForm struct {
-	TotalVMs    int
-	TotalCPU    int
-	TotalMemory int
 }
 
 func mapRiverStateToStatus(state rivertype.JobState, metadata model.RVToolsJobMetadata) v1alpha1.JobStatus {

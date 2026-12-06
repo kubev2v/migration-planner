@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/kubev2v/migration-planner/pkg/version"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
-	"github.com/thoas/go-funk"
 	"sigs.k8s.io/yaml"
 )
 
@@ -61,7 +61,7 @@ func (o *InfoOptions) Validate() error {
 	if err := o.GlobalOptions.Validate([]string{}); err != nil {
 		return err
 	}
-	if len(o.Output) > 0 && !funk.Contains(legalOutputTypes, o.Output) {
+	if len(o.Output) > 0 && !slices.Contains(legalOutputTypes, o.Output) {
 		return fmt.Errorf("output format must be one of %s", strings.Join(legalOutputTypes, ", "))
 	}
 	return nil

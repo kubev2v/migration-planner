@@ -10,7 +10,6 @@ import (
 	"github.com/ngrok/sqlmw"
 	"go.uber.org/zap"
 	"gorm.io/driver/postgres"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 	"gorm.io/gorm/schema"
@@ -25,29 +24,23 @@ var (
 )
 
 func InitDB(cfg *config.Config) (*gorm.DB, error) {
-	var dia gorm.Dialector
-
-	if cfg.Database.Type == "pgsql" {
-		dsn := fmt.Sprintf("host=%s user=%s password=%s port=%s",
-			cfg.Database.Hostname,
-			cfg.Database.User,
-			cfg.Database.Password,
-			cfg.Database.Port,
-		)
-		if cfg.Database.Name != "" {
-			dsn = fmt.Sprintf("%s dbname=%s", dsn, cfg.Database.Name)
-		}
-
-		registerSync.Do(func() {
-			sql.Register("postgres", sqlmw.Driver(stdlib.GetDefaultDriver(), new(metricInterceptor)))
-		})
-		dia = postgres.New(postgres.Config{
-			DriverName: "postgres",
-			DSN:        dsn,
-		})
-	} else {
-		dia = sqlite.Open(cfg.Database.Name)
+	dsn := fmt.Sprintf("host=%s user=%s password=%s port=%s",
+		cfg.Database.Hostname,
+		cfg.Database.User,
+		cfg.Database.Password,
+		cfg.Database.Port,
+	)
+	if cfg.Database.Name != "" {
+		dsn = fmt.Sprintf("%s dbname=%s", dsn, cfg.Database.Name)
 	}
+
+	registerSync.Do(func() {
+		sql.Register("postgres", sqlmw.Driver(stdlib.GetDefaultDriver(), new(metricInterceptor)))
+	})
+	dia := postgres.New(postgres.Config{
+		DriverName: "postgres",
+		DSN:        dsn,
+	})
 
 	newLogger := log.NewGormLogger("database", logger.Config{
 		SlowThreshold:             time.Second, // Slow SQL threshold
@@ -72,15 +65,13 @@ func InitDB(cfg *config.Config) (*gorm.DB, error) {
 	sqlDB.SetMaxIdleConns(10)
 	sqlDB.SetMaxOpenConns(100)
 
-	if cfg.Database.Type == "pgsql" {
-		var minorVersion string
-		if result := newDB.Raw("SELECT version()").Scan(&minorVersion); result.Error != nil {
-			zap.S().Named("gorm").Infoln(result.Error.Error())
-			return nil, result.Error
-		}
-
-		zap.S().Named("gorm").Infof("PostgreSQL information: '%s'", minorVersion)
+	var minorVersion string
+	if result := newDB.Raw("SELECT version()").Scan(&minorVersion); result.Error != nil {
+		zap.S().Named("gorm").Infoln(result.Error.Error())
+		return nil, result.Error
 	}
+
+	zap.S().Named("gorm").Infof("PostgreSQL information: '%s'", minorVersion)
 
 	return newDB, nil
 }

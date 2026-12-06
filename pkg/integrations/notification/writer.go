@@ -106,14 +106,3 @@ type NoopWriter struct{}
 func NewNoopWriter() *NoopWriter { return &NoopWriter{} }
 
 func (w *NoopWriter) Write(_ context.Context, _ []byte) error { return nil }
-
-// StdoutWriter prints notifications to stdout. It is used as a fallback
-// when the notification service's mTLS client certificate is not configured.
-type StdoutWriter struct{}
-
-func NewStdoutWriter() *StdoutWriter { return &StdoutWriter{} }
-
-func (w *StdoutWriter) Write(_ context.Context, data []byte) error {
-	fmt.Println(string(data))
-	return nil
-}
