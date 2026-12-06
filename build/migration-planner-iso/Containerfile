@@ -51,6 +51,9 @@ RUN /tmp/build-ove-image.sh \
 # Final stage with minimal image
 FROM --platform=linux/amd64 registry.access.redhat.com/ubi9/ubi-minimal AS final
 
+ARG RELEASE_TAGS=""
+LABEL konflux.additional-tags="${RELEASE_TAGS}"
+
 ARG FINAL_ISO_PATH
 
 # bsdtar reads ISO9660, so the deployment can extract the appliance image tar

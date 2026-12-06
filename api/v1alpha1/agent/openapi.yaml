@@ -300,16 +300,16 @@ paths:
             application/json:
               schema:
                 $ref: '../openapi.yaml#/components/schemas/Error'
-  /api/v1/sources/{id}/image-upgrade-status:
+  /api/v1/agents/{id}/image-upgrade-status:
     get:
       tags:
-        - source
-      description: Report whether a newer appliance image is available for this source, and how to obtain it
+        - agent
+      description: Report whether a newer appliance image is available for the calling agent's source, and how to obtain it
       operationId: getImageUpgradeStatus
       parameters:
         - name: id
           in: path
-          description: ID of the source
+          description: ID of the agent
           required: true
           schema:
             type: string

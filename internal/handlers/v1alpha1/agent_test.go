@@ -509,17 +509,18 @@ var _ = Describe("agent update status", Ordered, func() {
 		Expect(tx.Error).To(BeNil())
 	}
 
-	It("rejects a foreign source", func() {
+	It("rejects an agent identity without a valid source", func() {
 		h := handlerFor(GinkgoT().TempDir())
-		resp, err := h.GetImageUpgradeStatus(agentCtx(uuid.New()), server.GetImageUpgradeStatusRequestObject{Id: sourceID})
+		ctx := auth.NewTokenContext(context.TODO(), auth.AgentJWT{SourceID: "not-a-uuid"})
+		resp, err := h.GetImageUpgradeStatus(ctx, server.GetImageUpgradeStatusRequestObject{Id: uuid.New()})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(reflect.TypeOf(resp).String()).To(Equal(reflect.TypeOf(server.GetImageUpgradeStatus403JSONResponse{}).String()))
+		Expect(reflect.TypeOf(resp).String()).To(Equal(reflect.TypeOf(server.GetImageUpgradeStatus401JSONResponse{}).String()))
 	})
 
 	It("returns 404 for an unknown source", func() {
 		unknown := uuid.New()
 		h := handlerFor(GinkgoT().TempDir())
-		resp, err := h.GetImageUpgradeStatus(agentCtx(unknown), server.GetImageUpgradeStatusRequestObject{Id: unknown})
+		resp, err := h.GetImageUpgradeStatus(agentCtx(unknown), server.GetImageUpgradeStatusRequestObject{Id: uuid.New()})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(reflect.TypeOf(resp).String()).To(Equal(reflect.TypeOf(server.GetImageUpgradeStatus404JSONResponse{}).String()))
 	})
@@ -527,7 +528,7 @@ var _ = Describe("agent update status", Ordered, func() {
 	It("reports no update when the agent runs the served version", func() {
 		reportVersion("v0.33.0")
 		h := handlerFor(GinkgoT().TempDir())
-		resp, err := h.GetImageUpgradeStatus(agentCtx(sourceID), server.GetImageUpgradeStatusRequestObject{Id: sourceID})
+		resp, err := h.GetImageUpgradeStatus(agentCtx(sourceID), server.GetImageUpgradeStatusRequestObject{Id: uuid.New()})
 		Expect(err).NotTo(HaveOccurred())
 		result := resp.(server.GetImageUpgradeStatus200JSONResponse)
 		Expect(*result.UpdateAvailable).To(BeFalse())
@@ -542,7 +543,7 @@ var _ = Describe("agent update status", Ordered, func() {
 		Expect(os.WriteFile(filepath.Join(dir, "migration-planner-agent.tar"), []byte("oci"), 0o644)).To(Succeed())
 		h := handlerFor(dir)
 
-		resp, err := h.GetImageUpgradeStatus(agentCtx(sourceID), server.GetImageUpgradeStatusRequestObject{Id: sourceID})
+		resp, err := h.GetImageUpgradeStatus(agentCtx(sourceID), server.GetImageUpgradeStatusRequestObject{Id: uuid.New()})
 		Expect(err).NotTo(HaveOccurred())
 		result := resp.(server.GetImageUpgradeStatus200JSONResponse)
 		Expect(*result.UpdateAvailable).To(BeTrue())
@@ -559,7 +560,7 @@ var _ = Describe("agent update status", Ordered, func() {
 		Expect(os.WriteFile(filepath.Join(dir, "migration-planner-agent.tar"), []byte("oci"), 0o644)).To(Succeed())
 		h := handlerFor(dir)
 
-		resp, err := h.GetImageUpgradeStatus(agentCtx(sourceID), server.GetImageUpgradeStatusRequestObject{Id: sourceID})
+		resp, err := h.GetImageUpgradeStatus(agentCtx(sourceID), server.GetImageUpgradeStatusRequestObject{Id: uuid.New()})
 		Expect(err).NotTo(HaveOccurred())
 		result := resp.(server.GetImageUpgradeStatus200JSONResponse)
 		Expect(*result.UpdateAvailable).To(BeTrue())
@@ -573,7 +574,7 @@ var _ = Describe("agent update status", Ordered, func() {
 		reportVersion("v0.32.0")
 		h := handlerFor(GinkgoT().TempDir())
 
-		resp, err := h.GetImageUpgradeStatus(agentCtx(sourceID), server.GetImageUpgradeStatusRequestObject{Id: sourceID})
+		resp, err := h.GetImageUpgradeStatus(agentCtx(sourceID), server.GetImageUpgradeStatusRequestObject{Id: uuid.New()})
 		Expect(err).NotTo(HaveOccurred())
 		result := resp.(server.GetImageUpgradeStatus200JSONResponse)
 		Expect(*result.UpdateAvailable).To(BeTrue())

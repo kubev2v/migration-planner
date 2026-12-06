@@ -9,6 +9,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/google/uuid"
+
 	v1alpha1 "github.com/kubev2v/migration-planner/api/v1alpha1/agent"
 	agentServer "github.com/kubev2v/migration-planner/internal/api/server/agent"
 	"github.com/kubev2v/migration-planner/internal/auth"
@@ -39,23 +41,24 @@ func NewAgentHandler(srv *service.AgentService, sourceSrv *service.SourceService
 	}
 }
 
-// (GET /api/v1/sources/{id}/image-upgrade-status)
+// (GET /api/v1/agents/{id}/image-upgrade-status)
 func (h *AgentHandler) GetImageUpgradeStatus(ctx context.Context, request agentServer.GetImageUpgradeStatusRequestObject) (agentServer.GetImageUpgradeStatusResponseObject, error) {
+	// The source comes from the agent JWT, not the path: the path id names the
+	// calling agent and the upgrade status is a property of its source.
 	agentJWT := auth.MustHaveAgent(ctx)
-	if agentJWT.SourceID != request.Id.String() {
-		return agentServer.GetImageUpgradeStatus403JSONResponse{
-			Message: fmt.Sprintf("agent is not authorized to access source %s", request.Id),
-		}, nil
+	sourceID, err := uuid.Parse(agentJWT.SourceID)
+	if err != nil {
+		return agentServer.GetImageUpgradeStatus401JSONResponse{Message: "agent identity carries no valid source"}, nil
 	}
 
-	source, err := h.sourceSrv.GetSource(ctx, request.Id)
+	source, err := h.sourceSrv.GetSource(ctx, sourceID)
 	if err != nil {
 		switch err.(type) {
 		case *service.ErrResourceNotFound:
 			return agentServer.GetImageUpgradeStatus404JSONResponse{Message: err.Error()}, nil
 		default:
-			zap.S().Named("agent_handler").Errorw("failed to load source", "source_id", request.Id, "error", err)
-			return agentServer.GetImageUpgradeStatus500JSONResponse{Message: fmt.Sprintf("failed to load source %s", request.Id)}, nil
+			zap.S().Named("agent_handler").Errorw("failed to load source", "source_id", sourceID, "error", err)
+			return agentServer.GetImageUpgradeStatus500JSONResponse{Message: fmt.Sprintf("failed to load source %s", sourceID)}, nil
 		}
 	}
 
@@ -94,10 +97,10 @@ func (h *AgentHandler) GetImageUpgradeStatus(ctx context.Context, request agentS
 			resp.ApplianceImage = &v1alpha1.ApplianceImage{Supported: &supported}
 			return resp, nil
 		}
-		url, expireAt, err := h.sourceSrv.GetSourceDownloadURL(ctx, request.Id, image.AppliancePathName)
+		url, expireAt, err := h.sourceSrv.GetSourceDownloadURL(ctx, sourceID, image.AppliancePathName)
 		if err != nil {
-			zap.S().Named("agent_handler").Errorw("failed to mint agent image URL", "source_id", request.Id, "error", err)
-			return agentServer.GetImageUpgradeStatus500JSONResponse{Message: fmt.Sprintf("failed to mint agent image URL for source %s", request.Id)}, nil
+			zap.S().Named("agent_handler").Errorw("failed to mint agent image URL", "source_id", sourceID, "error", err)
+			return agentServer.GetImageUpgradeStatus500JSONResponse{Message: fmt.Sprintf("failed to mint agent image URL for source %s", sourceID)}, nil
 		}
 		supported := true
 		resp.ApplianceImage = &v1alpha1.ApplianceImage{Supported: &supported, ImageUrl: &url, ExpiresAt: &expireAt}

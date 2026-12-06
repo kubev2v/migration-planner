@@ -20,14 +20,14 @@ import (
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 
+	// (GET /api/v1/agents/{id}/image-upgrade-status)
+	GetImageUpgradeStatus(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+
 	// (PUT /api/v1/agents/{id}/status)
 	UpdateAgentStatus(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 
 	// (PUT /api/v1/sources/{id})
 	UpdateSource(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
-
-	// (GET /api/v1/sources/{id}/image-upgrade-status)
-	GetImageUpgradeStatus(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 
 	// (PUT /api/v1/sources/{id}/status)
 	UpdateSourceInventory(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -43,6 +43,11 @@ type ServerInterface interface {
 
 type Unimplemented struct{}
 
+// (GET /api/v1/agents/{id}/image-upgrade-status)
+func (_ Unimplemented) GetImageUpgradeStatus(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (PUT /api/v1/agents/{id}/status)
 func (_ Unimplemented) UpdateAgentStatus(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -50,11 +55,6 @@ func (_ Unimplemented) UpdateAgentStatus(w http.ResponseWriter, r *http.Request,
 
 // (PUT /api/v1/sources/{id})
 func (_ Unimplemented) UpdateSource(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (GET /api/v1/sources/{id}/image-upgrade-status)
-func (_ Unimplemented) GetImageUpgradeStatus(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -81,6 +81,32 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// GetImageUpgradeStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetImageUpgradeStatus(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetImageUpgradeStatus(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r.WithContext(ctx))
+}
 
 // UpdateAgentStatus operation middleware
 func (siw *ServerInterfaceWrapper) UpdateAgentStatus(w http.ResponseWriter, r *http.Request) {
@@ -125,32 +151,6 @@ func (siw *ServerInterfaceWrapper) UpdateSource(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateSource(w, r, id)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r.WithContext(ctx))
-}
-
-// GetImageUpgradeStatus operation middleware
-func (siw *ServerInterfaceWrapper) GetImageUpgradeStatus(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-
-	var err error
-
-	// ------------- Path parameter "id" -------------
-	var id openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetImageUpgradeStatus(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -370,13 +370,13 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	}
 
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/agents/{id}/image-upgrade-status", wrapper.GetImageUpgradeStatus)
+	})
+	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/api/v1/agents/{id}/status", wrapper.UpdateAgentStatus)
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/api/v1/sources/{id}", wrapper.UpdateSource)
-	})
-	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/api/v1/sources/{id}/image-upgrade-status", wrapper.GetImageUpgradeStatus)
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/api/v1/sources/{id}/status", wrapper.UpdateSourceInventory)
@@ -389,6 +389,59 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 
 	return r
+}
+
+type GetImageUpgradeStatusRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type GetImageUpgradeStatusResponseObject interface {
+	VisitGetImageUpgradeStatusResponse(w http.ResponseWriter) error
+}
+
+type GetImageUpgradeStatus200JSONResponse ImageUpgradeStatus
+
+func (response GetImageUpgradeStatus200JSONResponse) VisitGetImageUpgradeStatusResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetImageUpgradeStatus401JSONResponse externalRef0.Error
+
+func (response GetImageUpgradeStatus401JSONResponse) VisitGetImageUpgradeStatusResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetImageUpgradeStatus403JSONResponse externalRef0.Error
+
+func (response GetImageUpgradeStatus403JSONResponse) VisitGetImageUpgradeStatusResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetImageUpgradeStatus404JSONResponse externalRef0.Error
+
+func (response GetImageUpgradeStatus404JSONResponse) VisitGetImageUpgradeStatusResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetImageUpgradeStatus500JSONResponse externalRef0.Error
+
+func (response GetImageUpgradeStatus500JSONResponse) VisitGetImageUpgradeStatusResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+
+	return json.NewEncoder(w).Encode(response)
 }
 
 type UpdateAgentStatusRequestObject struct {
@@ -518,59 +571,6 @@ func (response UpdateSource404JSONResponse) VisitUpdateSourceResponse(w http.Res
 type UpdateSource500JSONResponse externalRef0.Error
 
 func (response UpdateSource500JSONResponse) VisitUpdateSourceResponse(w http.ResponseWriter) error {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(500)
-
-	return json.NewEncoder(w).Encode(response)
-}
-
-type GetImageUpgradeStatusRequestObject struct {
-	Id openapi_types.UUID `json:"id"`
-}
-
-type GetImageUpgradeStatusResponseObject interface {
-	VisitGetImageUpgradeStatusResponse(w http.ResponseWriter) error
-}
-
-type GetImageUpgradeStatus200JSONResponse ImageUpgradeStatus
-
-func (response GetImageUpgradeStatus200JSONResponse) VisitGetImageUpgradeStatusResponse(w http.ResponseWriter) error {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-
-	return json.NewEncoder(w).Encode(response)
-}
-
-type GetImageUpgradeStatus401JSONResponse externalRef0.Error
-
-func (response GetImageUpgradeStatus401JSONResponse) VisitGetImageUpgradeStatusResponse(w http.ResponseWriter) error {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(401)
-
-	return json.NewEncoder(w).Encode(response)
-}
-
-type GetImageUpgradeStatus403JSONResponse externalRef0.Error
-
-func (response GetImageUpgradeStatus403JSONResponse) VisitGetImageUpgradeStatusResponse(w http.ResponseWriter) error {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-
-	return json.NewEncoder(w).Encode(response)
-}
-
-type GetImageUpgradeStatus404JSONResponse externalRef0.Error
-
-func (response GetImageUpgradeStatus404JSONResponse) VisitGetImageUpgradeStatusResponse(w http.ResponseWriter) error {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-
-	return json.NewEncoder(w).Encode(response)
-}
-
-type GetImageUpgradeStatus500JSONResponse externalRef0.Error
-
-func (response GetImageUpgradeStatus500JSONResponse) VisitGetImageUpgradeStatusResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(500)
 
@@ -778,14 +778,14 @@ func (response UpdateSourceSubset500JSONResponse) VisitUpdateSourceSubsetRespons
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 
+	// (GET /api/v1/agents/{id}/image-upgrade-status)
+	GetImageUpgradeStatus(ctx context.Context, request GetImageUpgradeStatusRequestObject) (GetImageUpgradeStatusResponseObject, error)
+
 	// (PUT /api/v1/agents/{id}/status)
 	UpdateAgentStatus(ctx context.Context, request UpdateAgentStatusRequestObject) (UpdateAgentStatusResponseObject, error)
 
 	// (PUT /api/v1/sources/{id})
 	UpdateSource(ctx context.Context, request UpdateSourceRequestObject) (UpdateSourceResponseObject, error)
-
-	// (GET /api/v1/sources/{id}/image-upgrade-status)
-	GetImageUpgradeStatus(ctx context.Context, request GetImageUpgradeStatusRequestObject) (GetImageUpgradeStatusResponseObject, error)
 
 	// (PUT /api/v1/sources/{id}/status)
 	UpdateSourceInventory(ctx context.Context, request UpdateSourceInventoryRequestObject) (UpdateSourceInventoryResponseObject, error)
@@ -824,6 +824,32 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// GetImageUpgradeStatus operation middleware
+func (sh *strictHandler) GetImageUpgradeStatus(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request GetImageUpgradeStatusRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetImageUpgradeStatus(ctx, request.(GetImageUpgradeStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetImageUpgradeStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetImageUpgradeStatusResponseObject); ok {
+		if err := validResponse.VisitGetImageUpgradeStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // UpdateAgentStatus operation middleware
@@ -885,32 +911,6 @@ func (sh *strictHandler) UpdateSource(w http.ResponseWriter, r *http.Request, id
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateSourceResponseObject); ok {
 		if err := validResponse.VisitUpdateSourceResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// GetImageUpgradeStatus operation middleware
-func (sh *strictHandler) GetImageUpgradeStatus(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
-	var request GetImageUpgradeStatusRequestObject
-
-	request.Id = id
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.GetImageUpgradeStatus(ctx, request.(GetImageUpgradeStatusRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetImageUpgradeStatus")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetImageUpgradeStatusResponseObject); ok {
-		if err := validResponse.VisitGetImageUpgradeStatusResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

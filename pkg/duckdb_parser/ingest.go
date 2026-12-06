@@ -2,16 +2,20 @@ package duckdb_parser
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 	"time"
 
 	"go.uber.org/zap"
+
+	"github.com/kubev2v/migration-planner/pkg/store"
 )
 
-var stmtRegex = regexp.MustCompile(`(?s)(CREATE|INSERT|UPDATE|DROP|ALTER|WITH|INSTALL|LOAD|ATTACH|DETACH|DELETE).*?;`)
+var stmtRegex = regexp.MustCompile(`(?s)(CREATE|INSERT|UPDATE|DROP|ALTER|WITH|INSTALL|LOAD|ATTACH|DETACH|DELETE|BEGIN TRANSACTION|COMMIT).*?;`)
 
 // criticalStmtPatterns defines patterns for statements that must succeed.
 // If any of these fail, the ingestion should fail immediately.
@@ -21,6 +25,9 @@ var criticalStmtPatterns = []string{
 	"CREATE TABLE vinfo",      // Main VM data table creation must succeed
 	"WITH metadata AS (",      // Metadata ingestion must succeed
 	"INSERT INTO vm_metadata", // Metadata persistence must succeed
+	"CREATE OR REPLACE TEMP TABLE SQLITE_STORAGE_",
+	"CREATE OR REPLACE TEMP TABLE RVTOOLS_MULTIPATH_",
+	"BEGIN TRANSACTION",
 }
 
 // isCriticalStatement checks if a statement matches any critical pattern.
@@ -144,23 +151,58 @@ func (p *Parser) dropVinfoRaw(ctx context.Context) error {
 // executeStatements executes a multi-statement SQL string.
 // Critical statements must succeed or an error is returned.
 // Non-critical statements (INSERT for optional sheets, ALTER for optional columns) are logged but don't fail.
-func (p *Parser) executeStatements(ctx context.Context, query string, args ...any) error {
+func (p *Parser) executeStatements(ctx context.Context, query string, args ...any) (err error) {
+	db, release, err := store.AcquireConnection(ctx, p.db)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, release()) }()
+
+	_, enclosingTransaction := db.(*sql.Tx)
+	var txOpen bool
+	defer func() {
+		if !txOpen || enclosingTransaction {
+			return
+		}
+		rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_, rollbackErr := db.ExecContext(rollbackCtx, "ROLLBACK")
+		if rollbackErr != nil {
+			err = errors.Join(err, fmt.Errorf("rolling back storage inventory: %w", rollbackErr))
+		}
+	}()
+
 	stmts := stmtRegex.FindAllString(query, -1)
 	for _, stmt := range stmts {
 		stmt = strings.TrimSpace(stmt)
-		if stmt == "" {
+		// An enclosing database transaction already owns the write boundary.
+		if enclosingTransaction && stmt == "BEGIN TRANSACTION;" {
+			txOpen = true
 			continue
 		}
+		if enclosingTransaction && stmt == "COMMIT;" {
+			txOpen = false
+			continue
+		}
+
 		var stmtArgs []any
 		if strings.HasPrefix(stmt, "WITH metadata AS (") {
 			stmtArgs = args
 		}
-		if _, err := p.db.ExecContext(ctx, stmt, stmtArgs...); err != nil {
-			if isCriticalStatement(stmt) {
-				return err
+		_, execErr := db.ExecContext(ctx, stmt, stmtArgs...)
+		if execErr != nil {
+			if txOpen || isCriticalStatement(stmt) {
+				return execErr
 			}
-			// Non-critical failures are logged but don't stop execution.
-			zap.S().Debugw("non-critical statement failed", "error", err)
+			// Optional sheets and columns can be absent.
+			zap.S().Debugw("non-critical statement failed", "error", execErr)
+			continue
+		}
+		switch stmt {
+		case "BEGIN TRANSACTION;":
+			txOpen = true
+		case "COMMIT;":
+			txOpen = false
 		}
 	}
 	return nil

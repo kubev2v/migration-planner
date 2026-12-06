@@ -289,6 +289,7 @@ storage_disk_datastores AS (
 type hostStorageFacts struct {
 	adapters []inventory.HostStorageAdapter
 	luns     []inventory.HostStorageLun
+	bySource map[string]hostMultipathFacts
 }
 
 // hostStorage resolves owners globally, before the caller filters or paginates
@@ -398,5 +399,20 @@ LEFT JOIN host_luns l ON l.host_id = owner.host_id`, tables.hostSource, tables.h
 		}
 		result[id] = facts
 	}
-	return result, rows.Err()
+	err = rows.Err()
+	if err != nil {
+		return nil, err
+	}
+
+	schema, err := p.inventoryStorageSchema(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if schema.hostMultipath {
+		err = p.loadHostMultipath(ctx, result)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return result, nil
 }

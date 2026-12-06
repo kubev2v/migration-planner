@@ -17,6 +17,7 @@ func TestNoneAgentAuthenticator_SourceIDExtraction(t *testing.T) {
 		name             string
 		method           string
 		path             string
+		query            string
 		body             map[string]interface{}
 		expectedSourceID string
 		description      string
@@ -78,6 +79,14 @@ func TestNoneAgentAuthenticator_SourceIDExtraction(t *testing.T) {
 			expectedSourceID: "source-from-body-456",
 			description:      "Should prefer sourceId from request body when present",
 		},
+		{
+			name:             "Extract from sourceId query parameter on agent-scoped paths",
+			method:           http.MethodGet,
+			path:             "/api/v1/agents/agent-123/image-upgrade-status",
+			query:            "sourceId=693a5630-664f-4415-b503-dbdec31fbf36",
+			expectedSourceID: "693a5630-664f-4415-b503-dbdec31fbf36",
+			description:      "Agent-scoped GET without a body should extract source ID from the sourceId query parameter",
+		},
 	}
 
 	for _, tt := range tests {
@@ -94,6 +103,9 @@ func TestNoneAgentAuthenticator_SourceIDExtraction(t *testing.T) {
 
 			// Create test request with the specified HTTP method
 			req := httptest.NewRequest(tt.method, tt.path, bodyReader)
+			if tt.query != "" {
+				req.URL.RawQuery = tt.query
+			}
 			rec := httptest.NewRecorder()
 
 			// Create authenticator

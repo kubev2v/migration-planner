@@ -135,6 +135,7 @@ type DiskTypeSummary struct {
 // Host represents a VMware ESXi host.
 type Host struct {
 	ID                      string
+	SourceID                string
 	Datacenter              string
 	Cluster                 string
 	CpuModel                string
@@ -148,6 +149,7 @@ type Host struct {
 	StorageVMotionSupported *bool
 	StorageAdapters         []HostStorageAdapter
 	StorageLuns             []HostStorageLun
+	NvmeTopology            []HostNvmeInterface
 }
 
 // HostStorageAdapter contains the available source facts for one host adapter.
@@ -162,14 +164,87 @@ type HostStorageAdapter struct {
 	PortWWN  string `json:"portWwn,omitempty"`
 }
 
-// HostStorageLun is a host-visible LUN, not an array or a complete multipath record.
+// HostStorageLun is a host-visible LUN with optional multipath facts.
 type HostStorageLun struct {
-	CanonicalName  string   `json:"canonicalName,omitempty"`
-	Key            string   `json:"key,omitempty"`
-	LunUUID        string   `json:"lunUuid,omitempty"`
-	Vendor         string   `json:"vendor,omitempty"`
-	Model          string   `json:"model,omitempty"`
-	AdapterDevices []string `json:"adapterDevices,omitempty"`
+	CanonicalName  string                `json:"canonicalName,omitempty"`
+	Key            string                `json:"key,omitempty"`
+	LunUUID        string                `json:"lunUuid,omitempty"`
+	Vendor         string                `json:"vendor,omitempty"`
+	Model          string                `json:"model,omitempty"`
+	AdapterDevices []string              `json:"adapterDevices,omitempty"`
+	Multipath      *HostStorageMultipath `json:"multipath,omitempty"`
+}
+
+// HostStorageMultipath describes the source logical unit and its reported
+// paths. A nil list means the source did not report a usable path count.
+type HostStorageMultipath struct {
+	LogicalUnitKey         string            `json:"logicalUnitKey,omitempty"`
+	LogicalUnitID          string            `json:"logicalUnitId,omitempty"`
+	Policy                 string            `json:"policy,omitempty"`
+	PreferredPath          string            `json:"preferredPath,omitempty"`
+	StorageArrayTypePolicy string            `json:"storageArrayTypePolicy,omitempty"`
+	PathSource             string            `json:"pathSource,omitempty"`
+	Paths                  []HostStoragePath `json:"paths"`
+}
+
+// HostStoragePath retains one reported logical-unit path or RVTools path slot.
+type HostStoragePath struct {
+	Key             string             `json:"key,omitempty"`
+	Name            string             `json:"name,omitempty"`
+	LUNRef          string             `json:"lunRef,omitempty"`
+	AdapterKey      string             `json:"adapterKey,omitempty"`
+	AdapterDevice   string             `json:"adapterDevice,omitempty"`
+	State           string             `json:"state,omitempty"`
+	SystemState     string             `json:"systemState,omitempty"`
+	LegacyState     string             `json:"legacyState,omitempty"`
+	Slot            int                `json:"slot,omitempty"`
+	IsWorkingPath   *bool              `json:"isWorkingPath,omitempty"`
+	TargetTransport *HostStorageTarget `json:"targetTransport,omitempty"`
+}
+
+// HostStorageTarget describes the remote transport reported for a path.
+type HostStorageTarget struct {
+	Type       string   `json:"type,omitempty"`
+	Protocol   string   `json:"protocol,omitempty"`
+	NodeWWN    string   `json:"nodeWorldWideName,omitempty"`
+	PortWWN    string   `json:"portWorldWideName,omitempty"`
+	ISCSIName  string   `json:"iscsiName,omitempty"`
+	ISCSIAlias string   `json:"iscsiAlias,omitempty"`
+	Addresses  []string `json:"addresses,omitempty"`
+	VnportMAC  string   `json:"vnportMac,omitempty"`
+	FcfMAC     string   `json:"fcfMac,omitempty"`
+	VLANID     *int32   `json:"vlanId,omitempty"`
+}
+
+// HostNvmeInterface owns its connected controllers within the host.
+type HostNvmeInterface struct {
+	Key                  string               `json:"key"`
+	AdapterKey           string               `json:"adapterKey,omitempty"`
+	ConnectedControllers []HostNvmeController `json:"connectedControllers,omitempty"`
+}
+
+// HostNvmeController retains source topology and transport values.
+type HostNvmeController struct {
+	Key              string              `json:"key,omitempty"`
+	ControllerNumber int32               `json:"controllerNumber"`
+	Name             string              `json:"name,omitempty"`
+	SubNQN           string              `json:"subnqn,omitempty"`
+	AdapterKey       string              `json:"associatedAdapter,omitempty"`
+	TransportType    string              `json:"transportType,omitempty"`
+	VendorID         string              `json:"vendorId,omitempty"`
+	Model            string              `json:"model,omitempty"`
+	SerialNumber     string              `json:"serialNumber,omitempty"`
+	FirmwareVersion  string              `json:"firmwareVersion,omitempty"`
+	Namespaces       []HostNvmeNamespace `json:"attachedNamespace,omitempty"`
+}
+
+// HostNvmeNamespace is scoped to its controller; the ID is not globally unique.
+type HostNvmeNamespace struct {
+	Key              string `json:"key,omitempty"`
+	Name             string `json:"name,omitempty"`
+	ID               int32  `json:"id"`
+	BlockSize        int32  `json:"blockSize"`
+	CapacityInBlocks int64  `json:"capacityInBlocks"`
 }
 
 // StorageIoConfiguration represents VMware Storage I/O Control settings for a datastore.
