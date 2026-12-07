@@ -93,6 +93,17 @@ var _ = Describe("SourceToApi", func() {
 			Expect(*result.ApplianceUpdateSupported).To(BeFalse())
 		})
 
+		It("maps the no-information warning and unsupported flag when the version is unknown", func() {
+			source := model.Source{
+				Agents: []model.Agent{{Version: "v0.0.0"}},
+			}
+			result, err := mappers.SourceToApi(source)
+			Expect(err).To(BeNil())
+			Expect(result.AgentVersion).To(BeNil())
+			Expect(*result.AgentVersionWarning).To(ContainSubstring("in-place updates are not supported"))
+			Expect(*result.ApplianceUpdateSupported).To(BeFalse())
+		})
+
 		It("falls back to the image-infra stamp when no agent reported", func() {
 			source := model.Source{
 				ImageInfra: model.ImageInfra{AgentVersion: func() *string { v := "v0.32.0"; return &v }()},

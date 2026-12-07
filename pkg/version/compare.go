@@ -124,13 +124,14 @@ func UpdateAvailable(served, deployed string) bool {
 // updated in place to the served image: not older than the minimum in
 // major.minor. The minimum always comes from the branch-format config value
 // while the running version may be a prod tag, so major.minor is all that is
-// comparable across channels. Not comparable (missing numbers, invalid)
-// gives no signal — the gate only blocks on a proven shortfall, so it fails
-// open.
+// comparable across channels. An unparseable running version fails closed —
+// an in-place update cannot be performed safely without version metadata.
+// An unparseable or numeric-less minimum still fails open: the gate only
+// blocks on a proven shortfall.
 func IsUpdateSupported(runningVersion, minVersionUpdateSupported string) bool {
 	d, ok := parseApplianceVersion(runningVersion)
 	if !ok {
-		return true
+		return false
 	}
 	m, ok := parseApplianceVersion(minVersionUpdateSupported)
 	if !ok || !d.hasNumerics || !m.hasNumerics {
