@@ -855,6 +855,8 @@ TZUUZpsP4or19B48WSqiV/eMdCB/PxnFZYT1SyFLlDBiXolb+30HbGeeaF0bEg+u
 			result := service.CheckAgentVersionWarning(&model.Source{})
 			Expect(result).NotTo(BeNil())
 			Expect(*result).To(ContainSubstring("No version information"))
+			Expect(*result).To(ContainSubstring("in-place updates are not supported"))
+			Expect(*result).To(ContainSubstring("Deploy a new OVA"))
 			Expect(*result).To(ContainSubstring("v0.33.0"))
 		})
 
