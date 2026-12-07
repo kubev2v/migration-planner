@@ -393,10 +393,11 @@ func CheckAgentVersionWarning(source *model.Source) *string {
 
 	current := KnownApplianceVersion(source)
 	// An unparseable version — no report, or a legacy stamp like v0.0.0 — is
-	// the same as no version information: warn rather than stay silent.
+	// the same as no version information: in-place updates cannot be performed
+	// safely without version metadata, so a new OVA is the only path.
 	if !version.IsKnownFormat(current) {
-		message := "No version information available for this OVA. Current system version: " + served +
-			". Consider downloading a new OVA to ensure compatibility."
+		message := "No version information available for this OVA, so in-place updates are not supported. " +
+			"Current system version: " + served + ". Deploy a new OVA to update this source."
 		return &message
 	}
 

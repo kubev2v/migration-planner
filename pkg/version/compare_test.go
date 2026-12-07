@@ -87,9 +87,10 @@ func TestIsUpdateSupported(t *testing.T) {
 		{"branch running vs prod min at same minor fails open", "stable-release-0.31-1da41c5", "v0.31.1", true},
 		{"pr fails open", "on-pr-383f77d", "main-release-0.31-25fcb31", true},
 		{"empty min no gating", "v0.30.5", "", true},
-		{"running invalid fails open", "v0.0.0", "v0.31.0", true},
+		{"running invalid fails closed", "v0.0.0", "v0.31.0", false},
+		{"empty running version fails closed", "", "v0.31.0", false},
 		{"min invalid fails open", "v0.30.5", "junk", true},
-		{"running major overflow fails open", "v9223372036854775808.0.0", "v9.0.0", true},
+		{"running major overflow fails closed", "v9223372036854775808.0.0", "v9.0.0", false},
 		{"min major overflow fails open", "v9.0.0", "v9223372036854775808.0.0", true},
 	}
 	for _, tc := range cases {
