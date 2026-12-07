@@ -23,7 +23,7 @@ require (
 	github.com/libvirt/libvirt-go v7.4.0+incompatible
 	github.com/marcboeker/go-duckdb/v2 v2.4.3
 	github.com/minio/minio-go/v7 v7.4.1
-	github.com/ngrok/sqlmw v0.0.0-20220520173518-97c9c04efc79
+	github.com/ngrok/sqlmw v0.0.0-20261203224425-7b5f11a41094
 	github.com/oapi-codegen/nethttp-middleware v1.3.1
 	github.com/oapi-codegen/runtime v1.8.0
 	github.com/onsi/ginkgo/v2 v2.35.0
