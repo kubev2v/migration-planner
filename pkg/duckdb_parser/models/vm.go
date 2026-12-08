@@ -130,8 +130,8 @@ type NIC struct {
 	Label           string            `json:"label" db:"NIC label"`
 	Adapter         string            `json:"adapter" db:"Adapter"`
 	Switch          string            `json:"switch" db:"Switch"`
-	Connected       bool              `json:"connected" db:"Connected"`
-	StartsConnected bool              `json:"startsConnected" db:"Starts Connected"`
+	Connected       *bool             `json:"connected" db:"Connected"`
+	StartsConnected *bool             `json:"startsConnected" db:"Starts Connected"`
 	Type            string            `json:"type" db:"Type"`
 	IPv4Addresses   []string          `json:"ipv4Addresses" db:"IPv4 Addresses"`
 	IPv6Addresses   []string          `json:"ipv6Addresses" db:"IPv6 Addresses"`
