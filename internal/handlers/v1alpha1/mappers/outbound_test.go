@@ -89,7 +89,7 @@ var _ = Describe("SourceToApi", func() {
 			result, err := mappers.SourceToApi(source)
 			Expect(err).To(BeNil())
 			Expect(*result.AgentVersion).To(Equal("v0.32.0"))
-			Expect(*result.AgentVersionWarning).To(ContainSubstring("does not support in-place updates"))
+			Expect(*result.AgentVersionWarning).To(ContainSubstring("version gap is too large"))
 			Expect(*result.ApplianceUpdateSupported).To(BeFalse())
 		})
 
@@ -111,7 +111,7 @@ var _ = Describe("SourceToApi", func() {
 			result, err := mappers.SourceToApi(source)
 			Expect(err).To(BeNil())
 			Expect(*result.AgentVersion).To(Equal("v0.32.0"))
-			Expect(*result.AgentVersionWarning).To(ContainSubstring("version mismatch"))
+			Expect(*result.AgentVersionWarning).To(ContainSubstring("You previously downloaded version v0.32.0."))
 		})
 	})
 })

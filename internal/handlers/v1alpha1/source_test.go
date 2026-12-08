@@ -586,7 +586,7 @@ var _ = Describe("source handler", Ordered, func() {
 			versionInfo := version.Get()
 			if versionInfo.AgentVersionName != "" && versionInfo.AgentVersionName != "v0.1.0" {
 				Expect(source.AgentVersionWarning).NotTo(BeNil())
-				Expect(*source.AgentVersionWarning).To(ContainSubstring("version mismatch"))
+				Expect(*source.AgentVersionWarning).To(ContainSubstring("Version "))
 				Expect(*source.AgentVersionWarning).To(ContainSubstring(versionInfo.AgentVersionName))
 				Expect(*source.AgentVersionWarning).To(ContainSubstring("v0.1.0"))
 			}

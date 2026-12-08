@@ -891,15 +891,14 @@ TZUUZpsP4or19B48WSqiV/eMdCB/PxnFZYT1SyFLlDBiXolb+30HbGeeaF0bEg+u
 			Expect(*result).To(ContainSubstring("No version information"))
 		})
 
-		It("returns the mismatch warning when an update is available", func() {
+		It("returns the connected update instructions when an update is available", func() {
 			source := &model.Source{
 				Agents: []model.Agent{{Version: "v0.32.0"}},
 			}
 			result := service.CheckAgentVersionWarning(source)
 			Expect(result).NotTo(BeNil())
-			Expect(*result).To(ContainSubstring("version mismatch"))
-			Expect(*result).To(ContainSubstring("v0.32.0"))
-			Expect(*result).To(ContainSubstring("v0.33.0"))
+			Expect(*result).To(Equal("This appliance is running version v0.32.0. Version v0.33.0 is available. " +
+				"To update, open your discovery appliance, and go to the Software Updates page."))
 		})
 
 		It("returns the new-OVA warning when the version is below the minimum", func() {
@@ -909,8 +908,8 @@ TZUUZpsP4or19B48WSqiV/eMdCB/PxnFZYT1SyFLlDBiXolb+30HbGeeaF0bEg+u
 			}
 			result := service.CheckAgentVersionWarning(source)
 			Expect(result).NotTo(BeNil())
-			Expect(*result).To(ContainSubstring("does not support in-place updates"))
-			Expect(*result).To(ContainSubstring("Deploy a new OVA"))
+			Expect(*result).To(ContainSubstring("version gap is too large"))
+			Expect(*result).To(ContainSubstring("Generate and download a new OVA file"))
 		})
 
 		It("prefers the agent-reported version over the OVA-download stamp", func() {
@@ -932,7 +931,8 @@ TZUUZpsP4or19B48WSqiV/eMdCB/PxnFZYT1SyFLlDBiXolb+30HbGeeaF0bEg+u
 
 			result := service.CheckAgentVersionWarning(source)
 			Expect(result).NotTo(BeNil())
-			Expect(*result).To(ContainSubstring("version mismatch"))
+			Expect(*result).To(Equal("You previously downloaded version v0.32.0. Version v0.33.0 is now available. " +
+				"To update your appliance, download a new image, then open your existing discovery appliance and upload it on the Software Updates page."))
 		})
 
 		It("selects the newest parseable agent report regardless of slice order", func() {
