@@ -405,14 +405,29 @@ func CheckAgentVersionWarning(source *model.Source) *string {
 		return nil
 	}
 
+	connected := false
+	for _, agent := range source.Agents {
+		if agent.Status != "not-connected" && agent.Version == current {
+			connected = true
+			break
+		}
+	}
+
 	if !version.IsUpdateSupported(current, version.MinApplianceVersion()) {
-		message := "Agent version " + current + " does not support in-place updates to " + served +
-			". Deploy a new OVA to update this source."
+		message := "Your downloaded OVA file was for appliance version " + current + ". "
+		if connected {
+			message = "This appliance is running version " + current + ". "
+		}
+		message += "Version " + served + " is available, but the version gap is too large to update this appliance directly. " +
+			"Generate and download a new OVA file, then deploy a new discovery appliance."
 		return &message
 	}
 
-	message := "Agent version mismatch detected. The appliance runs version " + current +
-		", but the current system version is " + served +
-		". Consider downloading a new OVA to ensure compatibility."
+	message := "You previously downloaded version " + current + ". Version " + served + " is now available. " +
+		"To update your appliance, download a new image, then open your existing discovery appliance and upload it on the Software Updates page."
+	if connected {
+		message = "This appliance is running version " + current + ". Version " + served + " is available. " +
+			"To update, open your discovery appliance, and go to the Software Updates page."
+	}
 	return &message
 }
