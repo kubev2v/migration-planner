@@ -209,6 +209,8 @@ var _ = Describe("assessment v2 handler", func() {
 					inventory(vcenterID1.String(), true, 10, clusterID1),
 					inventory(vcenterID2.String(), true, 20, clusterID2),
 				}
+				subset[0].Name = "east.xlsx"
+				subset[1].Name = "west.xlsx"
 
 				response := getAssessment(service.SourceTypeRvtools, main, subset)
 
@@ -217,8 +219,25 @@ var _ = Describe("assessment v2 handler", func() {
 					HaveField("Id", vcenterID1.String()),
 					HaveField("Id", vcenterID2.String()),
 				))
+				Expect(response.Files).NotTo(BeNil())
+				Expect(*response.Files).To(ConsistOf(
+					api.AssessmentRvtoolsFile{VcenterId: vcenterID1.String(), Filename: "east.xlsx"},
+					api.AssessmentRvtoolsFile{VcenterId: vcenterID2.String(), Filename: "west.xlsx"},
+				))
 			},
 		)
+
+		It("returns the assessment when stored RVTools file metadata has an invalid vCenter ID", func() {
+			subset := inventory("not-a-uuid", true, 10, clusterID1)
+			subset.Name = "east.xlsx"
+
+			response := getAssessment(service.SourceTypeRvtools, inventory("", false, 10, uuid.Nil), []model2.AssessmentInventory{subset})
+
+			Expect(response.Data.Data.Vms.Total).To(Equal(10))
+			Expect(response.Vcenters).To(ConsistOf(HaveField("Id", "not-a-uuid")))
+			Expect(response.Files).NotTo(BeNil())
+			Expect(*response.Files).To(BeEmpty())
+		})
 
 		It("returns agent main inventory data with one vCenter subresource",
 			func() {
@@ -231,6 +250,8 @@ var _ = Describe("assessment v2 handler", func() {
 				Expect(response.Data.Id).To(Equal(vcenterID1.String()))
 				Expect(response.Data.Data.Vms.Total).To(Equal(30))
 				Expect(response.Vcenters).To(ConsistOf(HaveField("Id", vcenterID1.String())))
+				Expect(response.Files).NotTo(BeNil())
+				Expect(*response.Files).To(BeEmpty())
 			},
 		)
 	})
@@ -239,6 +260,52 @@ var _ = Describe("assessment v2 handler", func() {
 		name := "updated-assessment"
 		invalidName := "invalid name"
 		body := &api.AssessmentUpdate{Name: &name}
+
+		It("keeps RVTools files in the rename response", func() {
+			subset := inventory(vcenterID1.String(), true, 10, clusterID1)
+			subset.Name = "east.xlsx"
+			assessment := &model2.Assessment{
+				ID:                uuid.New(),
+				SourceType:        service.SourceTypeRvtools,
+				MainInventory:     inventory("", false, 10, uuid.Nil),
+				SubsetInventories: []model2.AssessmentInventory{subset},
+			}
+			handler := handlers.NewServiceHandler(nil, &assessmentV2ServiceStub{assessment: assessment}, nil, nil, nil, nil, nil, nil)
+
+			response, err := handler.UpdateAssessmentV2(context.Background(), server.UpdateAssessmentV2RequestObject{
+				Id: assessment.ID, Body: body,
+			})
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(response).To(BeAssignableToTypeOf(server.UpdateAssessmentV2200JSONResponse{}))
+			files := response.(server.UpdateAssessmentV2200JSONResponse).Files
+			Expect(files).NotTo(BeNil())
+			Expect(*files).To(Equal([]api.AssessmentRvtoolsFile{
+				{VcenterId: vcenterID1.String(), Filename: "east.xlsx"},
+			}))
+		})
+
+		It("returns a successful rename response when stored RVTools file metadata has an invalid vCenter ID", func() {
+			subset := inventory("not-a-uuid", true, 10, clusterID1)
+			subset.Name = "east.xlsx"
+			assessment := &model2.Assessment{
+				ID:                uuid.New(),
+				SourceType:        service.SourceTypeRvtools,
+				MainInventory:     inventory("", false, 10, uuid.Nil),
+				SubsetInventories: []model2.AssessmentInventory{subset},
+			}
+			handler := handlers.NewServiceHandler(nil, &assessmentV2ServiceStub{assessment: assessment}, nil, nil, nil, nil, nil, nil)
+
+			response, err := handler.UpdateAssessmentV2(context.Background(), server.UpdateAssessmentV2RequestObject{
+				Id: assessment.ID, Body: body,
+			})
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(response).To(BeAssignableToTypeOf(server.UpdateAssessmentV2200JSONResponse{}))
+			files := response.(server.UpdateAssessmentV2200JSONResponse).Files
+			Expect(files).NotTo(BeNil())
+			Expect(*files).To(BeEmpty())
+		})
 
 		DescribeTable("returns the expected response",
 			func(body *api.AssessmentUpdate, serviceErr error, expected server.UpdateAssessmentV2ResponseObject) {

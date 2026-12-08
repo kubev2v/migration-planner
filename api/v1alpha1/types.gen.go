@@ -354,6 +354,15 @@ type AssessmentForm struct {
 	SourceType string `json:"sourceType" validate:"required,oneof=inventory agent"`
 }
 
+// AssessmentRvtoolsFile defines model for AssessmentRvtoolsFile.
+type AssessmentRvtoolsFile struct {
+	// Filename Original uploaded filename
+	Filename string `json:"filename"`
+
+	// VcenterId Maps to vcenters[].id. Used for deletion.
+	VcenterId string `json:"vcenterId"`
+}
+
 // AssessmentRvtoolsForm defines model for AssessmentRvtoolsForm.
 type AssessmentRvtoolsForm struct {
 	// File File upload for assessment data
@@ -389,6 +398,9 @@ type AssessmentUpdate struct {
 // AssessmentV2 defines model for AssessmentV2.
 type AssessmentV2 struct {
 	Data InventoryV2 `json:"data"`
+
+	// Files Uploaded RVTools files. Empty for non-RVTools assessments or when no filenames were saved.
+	Files *[]AssessmentRvtoolsFile `json:"files,omitempty"`
 
 	// GroupsInventories agent may send inventories for different groups of VMs
 	GroupsInventories *[]AssessmentSubsetInventory `json:"groupsInventories,omitempty"`

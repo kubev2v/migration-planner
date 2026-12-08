@@ -6,7 +6,9 @@ import (
 	"slices"
 	"sort"
 
+	"github.com/google/uuid"
 	svcmodel "github.com/kubev2v/migration-planner/internal/model"
+	"go.uber.org/zap"
 
 	api "github.com/kubev2v/migration-planner/api/v1alpha1"
 	agentAPI "github.com/kubev2v/migration-planner/api/v1alpha1/agent"
@@ -306,12 +308,32 @@ func AssessmentToV2API(assessment *svcmodel.Assessment) api.AssessmentV2 {
 		SourceType: sourceTypeToApi(assessment.SourceType),
 	}
 
+	files := make([]api.AssessmentRvtoolsFile, 0, len(assessment.SubsetInventories))
 	switch assessment.SourceType {
 	case service.SourceTypeRvtools:
 		for _, inv := range assessment.SubsetInventories {
+			vcenterID, err := uuid.Parse(inv.VCenterID)
+			vcenterRef := inv.VCenterID
+			if err == nil {
+				// Use the same canonical UUID spelling as files[].vcenterId.
+				vcenterRef = vcenterID.String()
+			}
 			vcenters = append(vcenters, api.SubResource{
-				Id: inv.VCenterID,
+				Id: vcenterRef,
 			})
+			if inv.Name != "" {
+				if err != nil {
+					// Older uploads may contain non-UUID IDs. Keep the assessment readable
+					// even when its optional file metadata cannot be represented.
+					zap.S().Named("assessment_mapper").Warnw("skipping RVTools file with invalid vCenter ID",
+						"assessment_id", assessment.ID, "vcenter_id", inv.VCenterID, "error", err)
+					continue
+				}
+				files = append(files, api.AssessmentRvtoolsFile{
+					VcenterId: vcenterID.String(),
+					Filename:  inv.Name,
+				})
+			}
 		}
 	default:
 		vcenters = append(vcenters, api.SubResource{
@@ -332,6 +354,7 @@ func AssessmentToV2API(assessment *svcmodel.Assessment) api.AssessmentV2 {
 
 	apiAssessment.Vcenters = vcenters
 	apiAssessment.Data = InventoryToV2API(assessment.MainInventory)
+	apiAssessment.Files = &files
 
 	if len(subsets) > 0 {
 		apiAssessment.GroupsInventories = &subsets
