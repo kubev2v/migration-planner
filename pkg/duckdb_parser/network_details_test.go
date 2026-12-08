@@ -459,7 +459,7 @@ var _ = Describe("Network topology", func() {
 			INSERT INTO vswitch
 			VALUES
 			    ('host-1', 'vSwitch0', 'key-1', 1500),
-			    ('host-2', 'vSwitch0', 'key-2', 9000);
+			    ('host-2', 'vSwitch0', NULL, NULL);
 
 			INSERT INTO dvswitch
 			VALUES
@@ -507,7 +507,6 @@ var _ = Describe("Network topology", func() {
         "mtu": 1500,
         "portGroupRef": "management",
         "portGroup": {
-            "id": null,
             "name": "management",
             "type": "standard",
             "switch": {
@@ -563,7 +562,7 @@ var _ = Describe("Network topology", func() {
 		Expect(adapters).To(MatchJSON(`[
 		    {"mac": "01", "switchId": "key-1", "mtu": 1500},
 		    {"mac": "02", "switchId": "key-1", "mtu": 1500},
-		    {"mac": "03", "switchId": "key-2", "mtu": 9000},
+		    {"mac": "03", "switchId": null, "mtu": null},
 		    {"mac": "04", "switchId": null, "mtu": null}
 		]`))
 
@@ -572,9 +571,21 @@ var _ = Describe("Network topology", func() {
 			SELECT l.port_group
 			FROM network_adapter_links l
 			JOIN vnetwork n ON n.rowid = l.nic_row_id
-			WHERE n."Mac Address" = '04'
+			WHERE n."Mac Address" = '03'
 		`).Scan(&exportedPortGroup)).To(Succeed())
-		Expect(exportedPortGroup).To(MatchJSON(`{"id": null, "name": "isolated", "type": "standard", "switch": null}`))
+		Expect(exportedPortGroup).To(MatchJSON(`{
+		    "name": "management",
+		    "type": "standard",
+		    "switch": {"name": "vSwitch0", "type": "standard", "mtu": null}
+		}`))
+
+		Expect(db.QueryRowContext(ctx, "WITH "+query+`
+			SELECT l.port_group
+			FROM network_adapter_links l
+			JOIN vnetwork n ON n.rowid = l.nic_row_id
+			WHERE n."Mac Address" = '04'
+			`).Scan(&exportedPortGroup)).To(Succeed())
+		Expect(exportedPortGroup).To(MatchJSON(`{"name": "isolated", "type": "standard"}`))
 	})
 
 	DescribeTable("retains adapter details and clears previous port groups",

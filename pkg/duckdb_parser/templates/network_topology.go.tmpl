@@ -79,7 +79,17 @@ network_groups AS (
                 'type': g.type,
                 'switch': g.linked_switch
             }
-        } AS details
+        } AS details,
+        -- Omit unknown IDs and unresolved switches without removing a reported switch's nullable MTU.
+        json_merge_patch(
+            (details).port_group,
+            CASE WHEN g.id IS NULL THEN '{"id":null}' ELSE '{}' END,
+            CASE
+                WHEN g.linked_switch IS NULL THEN '{"switch":null}'
+                WHEN g.linked_switch.id IS NULL THEN '{"switch":{"id":null}}'
+                ELSE '{}'
+            END
+        ) AS port_group_json
     FROM network_group_switches g
 ),
 network_adapter_links AS (
@@ -87,7 +97,7 @@ network_adapter_links AS (
         n.rowid AS nic_row_id,
         -- Keep each adapter even when its port group cannot be uniquely identified.
         CASE WHEN COUNT(g.name) = 1 THEN ANY_VALUE(g.details) END AS group_details,
-        CAST(to_json((group_details).port_group) AS VARCHAR) AS port_group
+        CASE WHEN COUNT(g.name) = 1 THEN CAST(ANY_VALUE(g.port_group_json) AS VARCHAR) END AS port_group
     FROM vnetwork n
     JOIN vinfo v ON n."VM ID" = v."VM ID"
     LEFT JOIN network_groups g
@@ -110,7 +120,7 @@ network_vmkernel_links AS (
         i."Host" AS host,
         i."Host ID" AS host_id,
         i."Device" AS device,
-        CASE WHEN COUNT(g.name) = 1 THEN ANY_VALUE(g.details.port_group) END AS port_group,
+        CASE WHEN COUNT(g.name) = 1 THEN ANY_VALUE(g.port_group_json) END AS port_group,
         CASE
             WHEN i."Port Group" IS NULL THEN json_object('device', i."Device", 'mtu', i."MTU")
             WHEN port_group IS NULL THEN json_object(
@@ -122,7 +132,7 @@ network_vmkernel_links AS (
                 'device', i."Device",
                 'mtu', i."MTU",
                 'portGroupRef', i."Port Group",
-                'portGroup', to_json(port_group)
+                'portGroup', port_group
             )
         END AS interface
     FROM vsc_vmk i
