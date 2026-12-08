@@ -306,12 +306,19 @@ func AssessmentToV2API(assessment *svcmodel.Assessment) api.AssessmentV2 {
 		SourceType: sourceTypeToApi(assessment.SourceType),
 	}
 
+	files := make([]api.AssessmentRvtoolsFile, 0, len(assessment.SubsetInventories))
 	switch assessment.SourceType {
 	case service.SourceTypeRvtools:
 		for _, inv := range assessment.SubsetInventories {
 			vcenters = append(vcenters, api.SubResource{
 				Id: inv.VCenterID,
 			})
+			if inv.Name != "" {
+				files = append(files, api.AssessmentRvtoolsFile{
+					VcenterId: inv.VCenterID,
+					Filename:  inv.Name,
+				})
+			}
 		}
 	default:
 		vcenters = append(vcenters, api.SubResource{
@@ -332,6 +339,7 @@ func AssessmentToV2API(assessment *svcmodel.Assessment) api.AssessmentV2 {
 
 	apiAssessment.Vcenters = vcenters
 	apiAssessment.Data = InventoryToV2API(assessment.MainInventory)
+	apiAssessment.Files = &files
 
 	if len(subsets) > 0 {
 		apiAssessment.GroupsInventories = &subsets
