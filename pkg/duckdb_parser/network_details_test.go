@@ -49,6 +49,34 @@ var _ = Describe("Network topology", func() {
 		),
 	)
 
+	It("keeps reported NIC connection settings separate from missing values", func() {
+		adapters := []interface{}{
+			map[string]interface{}{"Connected": true, "StartsConnected": false},
+			map[string]interface{}{"Connected": false, "StartsConnected": true},
+			map[string]interface{}{"Connected": nil, "StartsConnected": nil},
+			map[string]interface{}{},
+		}
+		var nics models.NICs
+
+		err := nics.Scan(adapters)
+		Expect(err).To(Succeed())
+		Expect(nics).To(HaveLen(4))
+		Expect(nics[0].Connected).To(HaveValue(BeTrue()))
+		Expect(nics[0].StartsConnected).To(HaveValue(BeFalse()))
+		Expect(nics[1].Connected).To(HaveValue(BeFalse()))
+		Expect(nics[1].StartsConnected).To(HaveValue(BeTrue()))
+		Expect(nics[2].Connected).To(BeNil())
+		Expect(nics[2].StartsConnected).To(BeNil())
+		Expect(nics[3].Connected).To(BeNil())
+		Expect(nics[3].StartsConnected).To(BeNil())
+
+		err = nics.Scan(adapters[3:])
+		Expect(err).To(Succeed())
+		Expect(nics).To(HaveLen(1))
+		Expect(nics[0].Connected).To(BeNil())
+		Expect(nics[0].StartsConnected).To(BeNil())
+	})
+
 	It("lists distributed switches by switch name instead of product name", func() {
 		ctx := context.Background()
 		parser, db, cleanup := setupTestParser(GinkgoTB(), nil)
@@ -319,7 +347,7 @@ var _ = Describe("Network topology", func() {
 			func(mtu *int32) {
 				BeforeEach(func() {
 					const vmAdaptersJSON = `[
-						{"network":{"id":"net-std"},"mac":"01","deviceKey":1},
+						{"network":{"id":"net-std"},"mac":"01","deviceKey":1,"label":"Network adapter 1","connected":false,"startConnected":false},
 						{"network":{"id":"dpg-id"},"mac":"02","deviceKey":2}
 					]`
 
@@ -349,6 +377,7 @@ var _ = Describe("Network topology", func() {
 							SET Network = '{
 							    "switches": [{"key": "switch-key", "name": "vSwitch0", "mtu": 1500}],
 							    "portGroups": [{"key": "", "name": "management", "vSwitch": "switch-key", "vlanId": 0}],
+							    "pNICs": [{"key": "vmnic0", "make": "Intel", "model": "X710", "linkSpeed": 10000}],
 							    "vNICs": [
 							        {"key": "k0", "device": "vmk0", "portGroup": "management", "mtu": 1500},
 							        {"key": "k1", "device": "vmk1", "dPortGroup": "dpg-key", "mtu": 9000},
@@ -378,6 +407,33 @@ var _ = Describe("Network topology", func() {
 					adapterLinks:     2,
 				})
 
+				It("keeps reported NIC settings and hardware identity", func() {
+					var label sql.NullString
+					var connected, startsConnected sql.NullBool
+					query := `SELECT "NIC label", "Connected", "Starts Connected" FROM vnetwork WHERE "Mac Address" = ?`
+
+					err := db.QueryRow(query, "01").Scan(&label, &connected, &startsConnected)
+					Expect(err).To(Succeed())
+					Expect(label).To(Equal(sql.NullString{String: "Network adapter 1", Valid: true}))
+					Expect(connected).To(Equal(sql.NullBool{Valid: true}))
+					Expect(startsConnected).To(Equal(sql.NullBool{Valid: true}))
+
+					err = db.QueryRow(query, "02").Scan(&label, &connected, &startsConnected)
+					Expect(err).To(Succeed())
+					Expect(label.Valid).To(BeFalse())
+					Expect(connected.Valid).To(BeFalse())
+					Expect(startsConnected.Valid).To(BeFalse())
+
+					var makeName, model string
+					var speed int
+					err = db.QueryRow(`SELECT "Make", "Model", "Speed" FROM vnic WHERE "Network Device" = 'vmnic0'`).
+						Scan(&makeName, &model, &speed)
+					Expect(err).To(Succeed())
+					Expect(makeName).To(Equal("Intel"))
+					Expect(model).To(Equal("X710"))
+					Expect(speed).To(Equal(10000))
+				})
+
 				It("preserves adapter classifications and missing group keys", func() {
 					var reference, identity, switchRef sql.NullString
 
@@ -398,6 +454,41 @@ var _ = Describe("Network topology", func() {
 			Entry("without MTU", (*int32)(nil)),
 		)
 	})
+
+	DescribeTable("imports the current vSphere adapter connection only while the VM is powered on",
+		func(powerState string, expectedConnected sql.NullBool) {
+			ctx := context.Background()
+			parser, db, cleanup := setupTestParser(GinkgoTB(), nil)
+			DeferCleanup(cleanup)
+
+			const adapters = `[
+				{"network":{"id":"net-std"},"mac":"01","deviceKey":1,"connected":true,"startConnected":true}
+			]`
+			clusters := []sqliteCluster{{id: "c1", name: "cluster1", datacenter: "dc1"}}
+			vms := []sqliteVM{{id: "vm-1", name: "first", clusterName: "cluster1", nics: adapters}}
+			path := createTestSQLite(GinkgoTB(), "vc-1", clusters, vms)
+
+			_, err := db.Exec(fmt.Sprintf("ATTACH '%s' AS fixture (TYPE sqlite)", escapeSQLString(path)))
+			Expect(err).To(Succeed())
+			_, err = db.Exec(`UPDATE fixture.VM SET PowerState = ? WHERE ID = 'vm-1'`, powerState)
+			Expect(err).To(Succeed())
+			_, err = db.Exec("DETACH fixture")
+			Expect(err).To(Succeed())
+
+			_, err = parser.IngestSqlite(ctx, path)
+			Expect(err).To(Succeed())
+
+			var connected, startsConnected sql.NullBool
+			err = db.QueryRow(`SELECT "Connected", "Starts Connected" FROM vnetwork WHERE "VM ID" = 'vm-1'`).
+				Scan(&connected, &startsConnected)
+			Expect(err).To(Succeed())
+			Expect(connected).To(Equal(expectedConnected))
+			Expect(startsConnected).To(Equal(sql.NullBool{Bool: true, Valid: true}))
+		},
+		Entry("powered on", "poweredOn", sql.NullBool{Bool: true, Valid: true}),
+		Entry("powered off", "poweredOff", sql.NullBool{}),
+		Entry("suspended", "suspended", sql.NullBool{}),
+	)
 
 	DescribeTable("retains interfaces without guessing an RVTools host ID",
 		func(hosts []map[string]string) {

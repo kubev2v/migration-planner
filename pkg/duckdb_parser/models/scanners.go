@@ -211,17 +211,25 @@ func (n *NICs) Scan(value interface{}) error {
 			return fmt.Errorf("NICs.Scan: IPv6Addresses: %w", err)
 		}
 		nic := NIC{
-			Network:         Ref{ID: toString(m["Network"])},
-			MAC:             toString(m["MAC"]),
-			Label:           toString(m["Label"]),
-			Adapter:         toString(m["Adapter"]),
-			Switch:          toString(m["Switch"]),
-			Connected:       toBool(m["Connected"]),
-			StartsConnected: toBool(m["StartsConnected"]),
-			Type:            toString(m["Type"]),
-			VlanID:          toString(m["VlanID"]),
-			IPv4Addresses:   append([]string{}, ipv4...),
-			IPv6Addresses:   append([]string{}, ipv6...),
+			Network:       Ref{ID: toString(m["Network"])},
+			MAC:           toString(m["MAC"]),
+			Label:         toString(m["Label"]),
+			Adapter:       toString(m["Adapter"]),
+			Switch:        toString(m["Switch"]),
+			Type:          toString(m["Type"]),
+			VlanID:        toString(m["VlanID"]),
+			IPv4Addresses: append([]string{}, ipv4...),
+			IPv6Addresses: append([]string{}, ipv6...),
+		}
+
+		connected, hasConnected := m["Connected"].(bool)
+		if hasConnected {
+			nic.Connected = &connected
+		}
+
+		startsConnected, hasStartsConnected := m["StartsConnected"].(bool)
+		if hasStartsConnected {
+			nic.StartsConnected = &startsConnected
 		}
 
 		group := toString(m["PortGroup"])

@@ -174,6 +174,10 @@ WITH nic_flat AS (
         nic.mac AS mac_addr,
         nic.deviceKey AS device_key,
         nic.network.id AS network_id,
+        NULLIF(nic.label, '') AS label,
+        -- vSphere reports a valid current connection state only while the VM is running.
+        CASE WHEN v.PowerState = 'poweredOn' THEN nic.connected END AS connected,
+        nic.startConnected AS starts_connected,
         (SELECT regexp_replace(device.kind, '^Virtual', '')
          FROM unnest(from_json(v.Devices, '[{"kind":"VARCHAR","key":"INTEGER"}]')) AS d(device)
          WHERE device.key = nic.deviceKey
@@ -183,7 +187,7 @@ WITH nic_flat AS (
         COUNT(*) OVER (PARTITION BY v.ID, LOWER(nic.mac)) AS same_mac_count
     FROM src.VM v
     LEFT JOIN src.Host h ON v.Host = h.ID,
-    LATERAL unnest(from_json(v.NICs, '[{"network":{"kind":"VARCHAR","id":"VARCHAR"},"mac":"VARCHAR","order":"INTEGER","deviceKey":"INTEGER"}]')) AS t(nic)
+    LATERAL unnest(from_json(v.NICs, '[{"network":{"id":"VARCHAR"},"mac":"VARCHAR","deviceKey":"INTEGER","label":"VARCHAR","connected":"BOOLEAN","startConnected":"BOOLEAN"}]')) AS t(nic)
     WHERE v.NICs != '[]' AND v.ID IN (SELECT "VM ID" FROM vinfo)
 ),
 nic_ips AS (
@@ -215,11 +219,11 @@ SELECT
     nf.vm_id,
     n.Name,
     nf.mac_addr,
-    '',
+    nf.label,
     nf.adapter,
     NULLIF(n.DVSwitch->>'id', ''),
-    true,
-    true,
+    nf.connected,
+    nf.starts_connected,
     CASE WHEN COALESCE(n.DVSwitch->>'id', '') != '' THEN 'distributed' ELSE 'standard' END,
     COALESCE(ips.ipv4, []),
     COALESCE(ips.ipv6, []),
@@ -245,9 +249,11 @@ SELECT
     a.InstanceUuid
 FROM src.About a;
 
-INSERT INTO vnic ("Host", "Host ID", "Network Device", "Speed")
+INSERT INTO vnic ("Host", "Host ID", "Network Device", "Speed", "Make", "Model")
 SELECT h.ID, h.ID, nic.value->>'key',
-    NULLIF(TRY_CAST(nic.value->>'linkSpeed' AS INTEGER), 0)
+    NULLIF(TRY_CAST(nic.value->>'linkSpeed' AS INTEGER), 0),
+    NULLIF(nic.value->>'make', ''),
+    NULLIF(nic.value->>'model', '')
 FROM src.Host h, json_each(COALESCE(NULLIF(h.Network->'pNICs', 'null'::JSON), '[]'::JSON)) nic;
 
 -- Standard switches refer to physical NIC keys, while distributed members use device names.
