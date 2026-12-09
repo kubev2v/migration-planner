@@ -134,6 +134,13 @@ func (h *testHost) Select(_ context.Context, image Image) error {
 	h.selected = image
 	return nil
 }
+func (h *testHost) Remove(_ context.Context, name string) error {
+	h.log = append(h.log, "remove "+name)
+	if h.fail == "remove-image" {
+		return errors.New("image removal failed")
+	}
+	return nil
+}
 func (h *testHost) Migrate(ctx context.Context, j Journal, operation string) error {
 	h.log = append(h.log, operation)
 	if !h.stopped || j.Candidate != newImage {
@@ -201,6 +208,15 @@ func readStatus(t *testing.T, c *Coordinator) Status {
 		t.Fatal(err)
 	}
 	return status
+}
+
+func requireOnlyRemovals(t *testing.T, log []string) {
+	t.Helper()
+	for _, entry := range log {
+		if !strings.HasPrefix(entry, "remove localhost/oma-upgrade-") {
+			t.Fatalf("log disturbed the application beyond image cleanup: %v", log)
+		}
+	}
 }
 
 func requireOrder(t *testing.T, log []string, events ...string) {
@@ -308,9 +324,10 @@ func TestStatusFailureAfterCommitNeverRunsDownSQL(t *testing.T) {
 	if err := c.Recover(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if status := readStatus(t, c); status.Result != "applied" || !status.LastSuccessfulUpdate.Time.Equal(commitTime) || len(h.log) != 0 {
+	if status := readStatus(t, c); status.Result != "applied" || !status.LastSuccessfulUpdate.Time.Equal(commitTime) {
 		t.Fatalf("report retry restarted or rolled back committed application: %+v %v", status, h.log)
 	}
+	requireOnlyRemovals(t, h.log)
 }
 
 func TestUnsupportedImagesRejectBeforeDowntime(t *testing.T) {
@@ -677,9 +694,10 @@ func TestReportedAttemptLeavesBootStartupToAgentUnit(t *testing.T) {
 					t.Fatal(err)
 				}
 				after, err := os.ReadFile(filepath.Join(c.State.Root, "status.json"))
-				if err != nil || string(after) != string(before) || len(h.log) != 0 || h.stopped != (bootState == "stopped") {
+				if err != nil || string(after) != string(before) || h.stopped != (bootState == "stopped") {
 					t.Fatalf("reported attempt interfered with boot or status: %v %v", h.log, err)
 				}
+				requireOnlyRemovals(t, h.log)
 				if err := c.Gate(context.Background()); err != nil {
 					t.Fatalf("reported attempt blocked normal boot: %v", err)
 				}
@@ -903,5 +921,128 @@ func TestPreparationCleanupFailureKeepsStartupBlocked(t *testing.T) {
 				t.Fatalf("preparation recovery did not safely restore the previous image: %v", h.log)
 			}
 		})
+	}
+}
+
+func TestResolvedAttemptsReclaimTemporaryImageNames(t *testing.T) {
+	for _, scenario := range []string{"applied", "rolled-back", "aborted"} {
+		t.Run(scenario, func(t *testing.T) {
+			c, h := fixture(t)
+			switch scenario {
+			case "rolled-back":
+				h.fail = "apply"
+			case "aborted":
+				h.fail = "prepare"
+			}
+			if err := c.Update(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			j, err := c.State.Active()
+			if err != nil || !j.Reported {
+				t.Fatalf("attempt not resolved: %+v %v", j, err)
+			}
+			for _, kind := range []string{"load", "previous", "candidate"} {
+				if !slices.Contains(h.log, "remove localhost/oma-upgrade-"+kind+":"+j.AttemptID) {
+					t.Fatalf("temporary %s name retained: %v", kind, h.log)
+				}
+			}
+		})
+	}
+}
+
+func TestUnresolvedAttemptsRetainRecoveryImages(t *testing.T) {
+	for _, scenario := range []string{"recovery-failed", "unreported"} {
+		t.Run(scenario, func(t *testing.T) {
+			c, h := fixture(t)
+			if scenario == "recovery-failed" {
+				lock, err := c.State.Lock()
+				if err != nil {
+					t.Fatal(err)
+				}
+				j := Journal{Version: 1, AttemptID: "interrupted", Archive: "new.tar", Previous: oldImage, Candidate: newImage}
+				if err := c.savePhase(&j, "applying"); err != nil {
+					t.Fatal(err)
+				}
+				_ = lock.Close()
+				h.fail = "verify"
+				if err := c.Recover(context.Background()); err == nil {
+					t.Fatal("failed recovery accepted")
+				}
+			} else {
+				h.fail = "candidate-start"
+				if err := c.Update(context.Background()); err == nil {
+					t.Fatal("failed startup accepted")
+				}
+			}
+			for _, entry := range h.log {
+				if strings.HasPrefix(entry, "remove localhost/oma-upgrade-") {
+					t.Fatalf("unresolved attempt lost a recovery image: %v", h.log)
+				}
+			}
+		})
+	}
+}
+
+func TestCleanupFailureDoesNotChangeUpgradeResult(t *testing.T) {
+	c, h := fixture(t)
+	h.fail = "remove-image"
+	if err := c.Update(context.Background()); err != nil {
+		t.Fatalf("cleanup failure changed the upgrade result: %v", err)
+	}
+	j, err := c.State.Active()
+	if err != nil || !j.Reported || readStatus(t, c).Result != "applied" {
+		t.Fatalf("successful upgrade lost: %+v %v", j, err)
+	}
+	if slices.Contains(h.log, "suspend-watcher") {
+		t.Fatal("cleanup failure suspended updates")
+	}
+	h.fail, h.log = "", nil
+	if err := c.Recover(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	j, err = c.State.Active()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"load", "previous", "candidate"} {
+		if !slices.Contains(h.log, "remove localhost/oma-upgrade-"+kind+":"+j.AttemptID) {
+			t.Fatalf("cleanup was not retried after boot: %v", h.log)
+		}
+	}
+}
+
+func TestSameImageUploadDiscardsTemporaryNames(t *testing.T) {
+	c, h := fixture(t)
+	h.running = newImage
+	if err := c.Update(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if status := readStatus(t, c); status.Result != "unchanged" {
+		t.Fatalf("unexpected result: %+v", status)
+	}
+	if !slices.ContainsFunc(h.log, func(entry string) bool {
+		return strings.HasPrefix(entry, "remove localhost/oma-upgrade-load:")
+	}) {
+		t.Fatalf("loading name retained: %v", h.log)
+	}
+	if _, err := os.Stat(filepath.Join(c.State.Root, "new.tar")); !os.IsNotExist(err) {
+		t.Fatal("archive retained")
+	}
+}
+
+func TestRejectedUploadReclaimsLoadedImage(t *testing.T) {
+	c, h := fixture(t)
+	h.running.Version = "v0.30.0"
+	if err := c.Update(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	matches, err := filepath.Glob(filepath.Join(c.State.Root, "rejected/archive-*/new.tar"))
+	if err != nil || len(matches) != 1 {
+		t.Fatal("rejected archive lost or still watched")
+	}
+	if !slices.ContainsFunc(h.log, func(entry string) bool {
+		return strings.HasPrefix(entry, "remove localhost/oma-upgrade-load:")
+	}) {
+		t.Fatalf("loaded image retained: %v", h.log)
 	}
 }

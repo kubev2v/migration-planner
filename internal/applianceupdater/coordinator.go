@@ -36,6 +36,8 @@ func (c *Coordinator) Update(ctx context.Context) error {
 			return c.suspendUpdates(ctx, err)
 		}
 	}
+	// Reclaim storage from a previously resolved attempt before loading more.
+	c.reclaim(ctx, attempt)
 	archives, err := filepath.Glob(filepath.Join(c.State.Root, "*.tar"))
 	if err != nil {
 		return err
@@ -64,6 +66,7 @@ func (c *Coordinator) Recover(ctx context.Context) error {
 		return c.suspendUpdates(ctx, errors.Join(err, c.Runtime.Stop(ctx)))
 	}
 	if attempt == nil || attempt.Reported {
+		c.reclaim(ctx, attempt)
 		return nil
 	}
 	if err := c.recoverAttempt(ctx, attempt); err != nil {
