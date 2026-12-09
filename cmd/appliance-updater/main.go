@@ -11,6 +11,8 @@ import (
 	"os/signal"
 	"syscall"
 
+	"go.uber.org/zap"
+
 	"github.com/kubev2v/migration-planner/internal/applianceupdater"
 )
 
@@ -28,6 +30,10 @@ func run() error {
 	if flag.NArg() != 1 {
 		return fmt.Errorf("usage: appliance-updater [-config path] [-attempt-id id] update|recover|gate|retry-recovery")
 	}
+	// The ISO build copies only this binary and internal/applianceupdater into
+	// its hermetic tree; keep imports to stdlib and module dependencies.
+	undo := zap.ReplaceGlobals(zap.Must(zap.NewProduction()))
+	defer undo()
 	file, err := os.Open(*configFile)
 	if err != nil {
 		return err
