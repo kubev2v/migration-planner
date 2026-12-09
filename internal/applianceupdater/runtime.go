@@ -129,6 +129,24 @@ func (h *Host) Select(ctx context.Context, image Image) error {
 	return h.Pin(ctx, image, h.Config.ImageTag)
 }
 
+// Remove deletes a local image name. A name beside other names only untags
+// its image; removing the last name deletes the image and its dangling
+// parents. Unknown names are ignored so an interrupted cleanup can be retried.
+func (h *Host) Remove(ctx context.Context, name string) error {
+	ctx, close, err := h.connectPodman(ctx)
+	if err != nil {
+		return err
+	}
+	defer close()
+	_, errs := images.Remove(ctx, []string{name}, new(images.RemoveOptions).WithIgnore(true))
+	for _, err := range errs {
+		if err != nil {
+			return fmt.Errorf("remove image name %s: %w", name, err)
+		}
+	}
+	return nil
+}
+
 func (h *Host) Stop(ctx context.Context) error {
 	if _, err := h.command(ctx, "systemctl", "--user", "stop", "planner-agent.service"); err != nil {
 		return err

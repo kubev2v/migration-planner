@@ -125,6 +125,7 @@ type Runtime interface {
 	Inspect(context.Context, string) (Image, error)
 	Load(context.Context, string, string) (Image, error)
 	Pin(context.Context, Image, string) error
+	Remove(context.Context, string) error
 	CheckExtensions(context.Context, Image) error
 	Stop(context.Context) error
 	VerifyStopped(context.Context) error

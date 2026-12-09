@@ -43,8 +43,9 @@ func (c *Coordinator) finishAttempt(ctx context.Context, attempt *Journal) error
 	if err := c.publish(attempt, status, &running); err != nil {
 		return err
 	}
-	// Retain journal, baseline, and image pins. Automatic pruning is deliberately
-	// absent; a failed attempt must never lose its only recovery image.
+	// Retain journal and baseline. The obsolete image and the attempt's
+	// temporary names are reclaimed below, after the result is durable; an
+	// unresolved attempt never loses its only recovery image.
 	if err := os.Remove(filepath.Join(c.State.Root, attempt.Archive)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -56,7 +57,11 @@ func (c *Coordinator) finishAttempt(ctx context.Context, attempt *Journal) error
 		return err
 	}
 	attempt.Reported = true
-	return c.State.Save(*attempt)
+	if err := c.State.Save(*attempt); err != nil {
+		return err
+	}
+	c.reclaim(ctx, attempt)
+	return nil
 }
 
 func (c *Coordinator) ensureRunning(ctx context.Context, image Image) error {
