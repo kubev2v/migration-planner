@@ -25,7 +25,7 @@ require (
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/ngrok/sqlmw v0.0.0-20261203224425-7b5f11a41094
 	github.com/oapi-codegen/nethttp-middleware v1.3.1
-	github.com/oapi-codegen/runtime v1.8.0
+	github.com/oapi-codegen/runtime v1.10.0
 	github.com/onsi/ginkgo/v2 v2.35.0
 	github.com/onsi/gomega v1.44.0
 	github.com/open-policy-agent/opa v1.23.0
