@@ -12,10 +12,8 @@ import (
 	"syscall"
 
 	"go.uber.org/zap"
-	"go.uber.org/zap/zapcore"
 
 	"github.com/kubev2v/migration-planner/internal/applianceupdater"
-	"github.com/kubev2v/migration-planner/pkg/log"
 )
 
 func main() {
@@ -32,9 +30,9 @@ func run() error {
 	if flag.NArg() != 1 {
 		return fmt.Errorf("usage: appliance-updater [-config path] [-attempt-id id] update|recover|gate|retry-recovery")
 	}
-	logger := log.InitLog(zap.NewAtomicLevelAt(zapcore.InfoLevel))
-	defer func() { _ = logger.Sync() }()
-	undo := zap.ReplaceGlobals(logger)
+	// The ISO build copies only this binary and internal/applianceupdater into
+	// its hermetic tree; keep imports to stdlib and module dependencies.
+	undo := zap.ReplaceGlobals(zap.Must(zap.NewProduction()))
 	defer undo()
 	file, err := os.Open(*configFile)
 	if err != nil {
