@@ -30,7 +30,7 @@ require (
 	github.com/onsi/gomega v1.44.0
 	github.com/open-policy-agent/opa v1.23.0
 	github.com/opencontainers/runtime-spec v1.3.0
-	github.com/openshift/api v0.0.0-20261207105703-485a6b53d986
+	github.com/openshift/api v0.0.0-20261208144227-8e0d3dc061fb
 	github.com/openshift/assisted-image-service v0.0.0-20261125122807-482fd1b758ac
 	github.com/openshift/library-go v0.0.0-20261204193326-b4b59726a7c4
 	github.com/pkg/errors v0.9.1
