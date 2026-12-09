@@ -25,7 +25,7 @@ func (c *Coordinator) applyArchive(ctx context.Context, archive string) error {
 		return fmt.Errorf("cannot confirm the running source image: %w", err)
 	}
 	// Loading into a separate tag must not change the service's image selection.
-	candidate, err := c.Runtime.Load(ctx, archive, "localhost/oma-upgrade-load:"+id)
+	candidate, err := c.Runtime.Load(ctx, archive, attemptName("load", id))
 	if err != nil {
 		return c.reject(archive, "load", err)
 	}
@@ -33,15 +33,22 @@ func (c *Coordinator) applyArchive(ctx context.Context, archive string) error {
 		if err := c.publish(nil, Status{File: filepath.Base(archive), Result: "unchanged"}, &previous); err != nil {
 			return err
 		}
-		return os.Remove(archive)
+		if err := os.Remove(archive); err != nil {
+			return err
+		}
+		c.discardName(ctx, attemptName("load", id))
+		return nil
 	}
 	if err := c.checkCompatibility(ctx, previous, candidate); err != nil {
+		// The loaded image only wears its loading name; dropping the name
+		// reclaims the rejected image while the archive stays for diagnosis.
+		c.discardName(ctx, attemptName("load", id))
 		return c.reject(archive, "compatibility", err)
 	}
-	if err := c.Runtime.Pin(ctx, previous, "localhost/oma-upgrade-previous:"+id); err != nil {
+	if err := c.Runtime.Pin(ctx, previous, attemptName("previous", id)); err != nil {
 		return err
 	}
-	if err := c.Runtime.Pin(ctx, candidate, "localhost/oma-upgrade-candidate:"+id); err != nil {
+	if err := c.Runtime.Pin(ctx, candidate, attemptName("candidate", id)); err != nil {
 		return err
 	}
 	attempt := &Journal{
