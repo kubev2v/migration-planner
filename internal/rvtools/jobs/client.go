@@ -30,7 +30,7 @@ type Client struct {
 
 type deleteExpiredTransactionsArgs struct{}
 
-func NewClient(pool *pgxpool.Pool, s store.Store, transactionSvc service.AssessmentTransactionServicer, opaValidator *opa.Validator) (*Client, error) {
+func NewClient(pool *pgxpool.Pool, s store.Store, transactionSvc service.AssessmentServicer, opaValidator *opa.Validator) (*Client, error) {
 	worker := NewRVToolsWorker(s, transactionSvc, opaValidator)
 
 	workers := river.NewWorkers()

@@ -259,25 +259,22 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 
 	var (
-		partnerSvc     service.PartnerServicer
-		assessmentSvc  service.AssessmentServicer
-		accountsSvc    service.AccountsServicer
-		transactionSvc service.AssessmentTransactionServicer
+		partnerSvc    service.PartnerServicer
+		assessmentSvc service.AssessmentServicer
+		accountsSvc   service.AccountsServicer
 	)
 	partnerSvc = eventwrap.NewEventPartnerService(service.NewPartnerService(s.store, innerAccountsSvc), s.store)
 	assessmentSvc = eventwrap.NewEventAssessmentService(service.NewAssessmentService(s.store, s.opaValidator, innerAccountsSvc), s.store, innerAccountsSvc)
 	accountsSvc = innerAccountsSvc
-	transactionSvc = service.NewAssessmentTransactionService(assessmentSvc, s.store)
 	enhancementDataSvc := service.NewAssessmentEnhancementDataService(s.store)
 
 	if s.cfg.Service.Auth.AuthenticationType != "none" {
 		partnerSvc = service.NewAuthzPartnerService(partnerSvc, innerAccountsSvc, s.store)
 		assessmentSvc = service.NewAuthzAssessmentService(assessmentSvc, s.store, innerAccountsSvc)
 		accountsSvc = service.NewAuthzAccountsService(accountsSvc)
-		transactionSvc = service.NewAuthzAssessmentTransactionService(service.NewAssessmentTransactionService(assessmentSvc, s.store), s.store)
 	}
 
-	jobsClient, err := jobs.NewClient(s.pool, s.store, transactionSvc, s.opaValidator)
+	jobsClient, err := jobs.NewClient(s.pool, s.store, assessmentSvc, s.opaValidator)
 	if err != nil {
 		return fmt.Errorf("initializing River jobs client: %w", err)
 	}
@@ -297,7 +294,7 @@ func (s *Server) Run(ctx context.Context) error {
 		partnerSvc,
 		accountsSvc,
 		enhancementDataSvc,
-	).WithTransactionService(transactionSvc)
+	)
 
 	server.HandlerFromMux(server.NewStrictHandler(h, nil), router)
 	srv := http.Server{Addr: s.cfg.Service.Address, Handler: router}

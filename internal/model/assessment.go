@@ -100,6 +100,8 @@ type AssessmentTransaction struct {
 	OwnerFirstName string
 	OwnerLastName  string
 	Operation      AssessmentOperation
+	SourceType     string
+	SourceID       *uuid.UUID
 	CreatedAt      time.Time
 	ExpiresAt      time.Time
 	Inventories    []AssessmentInventory

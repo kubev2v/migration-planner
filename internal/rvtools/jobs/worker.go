@@ -27,11 +27,11 @@ import (
 type RVToolsWorker struct {
 	river.WorkerDefaults[model.RVToolsJobArgs]
 	store          store.Store
-	transactionSvc service.AssessmentTransactionServicer
+	transactionSvc service.AssessmentServicer
 	validator      duckdb_parser.Validator
 }
 
-func NewRVToolsWorker(store store.Store, transactionSvc service.AssessmentTransactionServicer, validator duckdb_parser.Validator) *RVToolsWorker {
+func NewRVToolsWorker(store store.Store, transactionSvc service.AssessmentServicer, validator duckdb_parser.Validator) *RVToolsWorker {
 	return &RVToolsWorker{
 		store:          store,
 		transactionSvc: transactionSvc,
@@ -99,7 +99,7 @@ func (w *RVToolsWorker) Work(ctx context.Context, job *river.Job[model.RVToolsJo
 		Organization: job.Args.OrgID,
 		Username:     job.Args.Username,
 	})
-	if err := w.transactionSvc.Upsert(uploadCtx,
+	if err := w.transactionSvc.UpsertTransactionInventory(uploadCtx,
 		job.Args.AssessmentID,
 		job.Args.TransactionID,
 		inv,

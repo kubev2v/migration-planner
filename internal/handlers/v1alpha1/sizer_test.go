@@ -74,8 +74,28 @@ func (f *ForbiddenAssessmentService) ListAssessments(_ context.Context, _ *servi
 	return nil, service.NewErrForbidden("assessment", "list")
 }
 
-func (f *ForbiddenAssessmentService) CreateAssessment(_ context.Context, _ mappers.AssessmentCreateForm) (*svcmodel.Assessment, error) {
-	return nil, service.NewErrForbidden("assessment", "create")
+func (f *ForbiddenAssessmentService) BeginTransaction(_ context.Context, form mappers.TransactionCreateForm) (svcmodel.AssessmentTransaction, error) {
+	return svcmodel.AssessmentTransaction{}, service.NewErrForbidden("assessment", form.AssessmentID.String())
+}
+
+func (f *ForbiddenAssessmentService) GetTransaction(_ context.Context, _, transactionID uuid.UUID) (svcmodel.AssessmentTransaction, error) {
+	return svcmodel.AssessmentTransaction{}, service.NewErrForbidden("transaction", transactionID.String())
+}
+
+func (f *ForbiddenAssessmentService) ListTransaction(_ context.Context, _ *service.AssessmentTransactionFilter) ([]svcmodel.AssessmentTransaction, error) {
+	return nil, service.NewErrForbidden("transaction", "list")
+}
+
+func (f *ForbiddenAssessmentService) UpsertTransactionInventory(_ context.Context, assessmentID, _ uuid.UUID, _ svcmodel.AssessmentInventory) error {
+	return service.NewErrForbidden("assessment", assessmentID.String())
+}
+
+func (f *ForbiddenAssessmentService) RollbackTransaction(_ context.Context, _, transactionID uuid.UUID) error {
+	return service.NewErrForbidden("transaction", transactionID.String())
+}
+
+func (f *ForbiddenAssessmentService) CommitTransaction(_ context.Context, _, transactionID uuid.UUID) error {
+	return service.NewErrForbidden("transaction", transactionID.String())
 }
 
 func (f *ForbiddenAssessmentService) UpdateAssessment(_ context.Context, id uuid.UUID, _ *string) (*svcmodel.Assessment, error) {

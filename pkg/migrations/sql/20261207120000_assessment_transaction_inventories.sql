@@ -10,6 +10,9 @@ CREATE TABLE assessment_transaction (
     owner_first_name VARCHAR(100) NOT NULL DEFAULT '',
     owner_last_name VARCHAR(100) NOT NULL DEFAULT '',
     operation TEXT NOT NULL,
+    source_type TEXT NOT NULL,
+    -- source_id is only set for agent (source) assessments.
+    source_id UUID,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     expires_at TIMESTAMPTZ NOT NULL,
     CONSTRAINT assessment_transaction_assessment_id_key UNIQUE (assessment_id)
@@ -29,6 +32,7 @@ CREATE TABLE assessment_transaction_inventory (
     transaction_id UUID NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     name TEXT NOT NULL,
+    is_subset BOOLEAN NOT NULL DEFAULT false,
     vcenter_id TEXT NOT NULL,
     vms_count INTEGER NOT NULL,
     hosts_count INTEGER NOT NULL,

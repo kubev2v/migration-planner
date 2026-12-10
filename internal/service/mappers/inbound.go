@@ -249,6 +249,12 @@ type TransactionCreateForm struct {
 	OwnerFirstName string
 	OwnerLastName  string
 	Operation      string
+	SourceType     string
+	SourceID       *uuid.UUID
+	// Inventory is the inline inventory to stage for manual (inventory) assessments.
+	// It is ignored for other source types (agent reads from the source store, rvtools
+	// uploads files), and may be nil.
+	Inventory *svcmodel.AssessmentInventory
 }
 
 func (f *TransactionCreateForm) ToModel() svcmodel.AssessmentTransaction {
@@ -260,6 +266,8 @@ func (f *TransactionCreateForm) ToModel() svcmodel.AssessmentTransaction {
 		OwnerFirstName: f.OwnerFirstName,
 		OwnerLastName:  f.OwnerLastName,
 		Operation:      svcmodel.AssessmentOperation(f.Operation),
+		SourceType:     f.SourceType,
+		SourceID:       f.SourceID,
 		CreatedAt:      time.Now().UTC(),
 		ExpiresAt:      time.Now().UTC().Add(assessmentTransactionLifetime),
 	}

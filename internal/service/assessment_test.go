@@ -48,6 +48,46 @@ func (s storeWithAssessmentOverride) Assessment() store.Assessment {
 	return s.assessment
 }
 
+// createViaTx builds an assessment through the transaction flow (open -> stage -> commit)
+func createViaTx(ctx context.Context, svc service.AssessmentServicer, s store.Store, form mappers.AssessmentCreateForm) (*svcmodel.Assessment, error) {
+	txForm := mappers.TransactionCreateForm{
+		AssessmentID:   form.ID,
+		AssessmentName: form.Name,
+		OrgID:          form.OrgID,
+		Username:       form.Username,
+		Operation:      svcmodel.AssessmentCreate.String(),
+		SourceType:     form.SourceType,
+		SourceID:       form.SourceID,
+	}
+	if form.OwnerFirstName != nil {
+		txForm.OwnerFirstName = *form.OwnerFirstName
+	}
+	if form.OwnerLastName != nil {
+		txForm.OwnerLastName = *form.OwnerLastName
+	}
+	// Inventory assessments stage the inline inventory through BeginTransaction
+	// (agent reads from the source store); rvtools subsets are staged below.
+	if form.SourceType == service.SourceTypeInventory {
+		txForm.Inventory = &form.MainInventory
+	}
+
+	tx, err := svc.BeginTransaction(ctx, txForm)
+	if err != nil {
+		return nil, err
+	}
+
+	if form.SourceType == service.SourceTypeRvtools && len(form.SubsetInventories) > 0 {
+		if err := s.Transaction().UpsertInventories(ctx, tx.ID, form.SubsetInventories...); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := svc.CommitTransaction(ctx, tx.AssessmentID, tx.ID); err != nil {
+		return nil, err
+	}
+	return svc.GetAssessment(ctx, tx.AssessmentID)
+}
+
 var _ = Describe("assessment service", Ordered, func() {
 	var (
 		s             store.Store
@@ -296,7 +336,7 @@ var _ = Describe("assessment service", Ordered, func() {
 					MainInventory:  inv,
 				}
 
-				assessment, err := svc.CreateAssessment(context.TODO(), createForm)
+				assessment, err := createViaTx(context.TODO(), svc, s, createForm)
 
 				Expect(err).To(BeNil())
 				Expect(assessment).ToNot(BeNil())
@@ -342,7 +382,7 @@ var _ = Describe("assessment service", Ordered, func() {
 					MainInventory:  inv,
 				}
 
-				assessment, err := svc.CreateAssessment(context.TODO(), createForm)
+				assessment, err := createViaTx(context.TODO(), svc, s, createForm)
 
 				Expect(err).To(BeNil())
 				Expect(assessment).ToNot(BeNil())
@@ -380,7 +420,7 @@ var _ = Describe("assessment service", Ordered, func() {
 					MainInventory: inv,
 				}
 
-				secondAssessment, secondErr := svc.CreateAssessment(context.TODO(), secondForm)
+				secondAssessment, secondErr := createViaTx(context.TODO(), svc, s, secondForm)
 				Expect(secondErr).ToNot(BeNil())
 				Expect(secondAssessment).To(BeNil())
 				var dupErr *service.ErrDuplicateKey
@@ -411,7 +451,7 @@ var _ = Describe("assessment service", Ordered, func() {
 					SourceID:   &sourceID,
 				}
 
-				assessment, err := svc.CreateAssessment(context.TODO(), createForm)
+				assessment, err := createViaTx(context.TODO(), svc, s, createForm)
 
 				Expect(err).To(BeNil())
 				Expect(assessment).ToNot(BeNil())
@@ -442,7 +482,7 @@ var _ = Describe("assessment service", Ordered, func() {
 					SourceID:   &sourceID,
 				}
 
-				assessment, err := svc.CreateAssessment(context.TODO(), createForm)
+				assessment, err := createViaTx(context.TODO(), svc, s, createForm)
 
 				Expect(err).ToNot(BeNil())
 				Expect(assessment).To(BeNil())
@@ -465,7 +505,7 @@ var _ = Describe("assessment service", Ordered, func() {
 					SourceID:   &sourceID,
 				}
 
-				assessment, err := svc.CreateAssessment(context.TODO(), createForm)
+				assessment, err := createViaTx(context.TODO(), svc, s, createForm)
 
 				Expect(err).ToNot(BeNil())
 				Expect(assessment).To(BeNil())
@@ -484,7 +524,7 @@ var _ = Describe("assessment service", Ordered, func() {
 					SourceID:   &nonExistentSourceID,
 				}
 
-				assessment, err := svc.CreateAssessment(context.TODO(), createForm)
+				assessment, err := createViaTx(context.TODO(), svc, s, createForm)
 
 				Expect(err).ToNot(BeNil())
 				Expect(assessment).To(BeNil())
@@ -508,7 +548,7 @@ var _ = Describe("assessment service", Ordered, func() {
 					SourceID:   &sourceID,
 				}
 
-				assessment, err := svc.CreateAssessment(context.TODO(), createForm)
+				assessment, err := createViaTx(context.TODO(), svc, s, createForm)
 
 				Expect(err).To(BeNil())
 				Expect(assessment).ToNot(BeNil())
@@ -540,7 +580,7 @@ var _ = Describe("assessment service", Ordered, func() {
 					SourceID:   &sourceID,
 				}
 
-				assessment, err := svc.CreateAssessment(context.TODO(), createForm)
+				assessment, err := createViaTx(context.TODO(), svc, s, createForm)
 
 				Expect(err).To(BeNil())
 				Expect(assessment).ToNot(BeNil())
@@ -955,7 +995,7 @@ var _ = Describe("assessment service", Ordered, func() {
 					SourceID:   &sourceID,
 				}
 
-				assessment, err := svc.CreateAssessment(context.TODO(), createForm)
+				assessment, err := createViaTx(context.TODO(), svc, s, createForm)
 
 				// Verify the operation failed
 				Expect(err).ToNot(BeNil())
@@ -1007,7 +1047,7 @@ var _ = Describe("assessment service", Ordered, func() {
 					SourceID:   &sourceID,
 				}
 
-				assessment, err := svc.CreateAssessment(context.TODO(), createForm)
+				assessment, err := createViaTx(context.TODO(), svc, s, createForm)
 
 				// Verify the operation failed
 				Expect(err).ToNot(BeNil())
@@ -1048,7 +1088,7 @@ var _ = Describe("assessment service", Ordered, func() {
 					SourceID:   &nonExistentSourceID,
 				}
 
-				assessment, err := svc.CreateAssessment(context.TODO(), createForm)
+				assessment, err := createViaTx(context.TODO(), svc, s, createForm)
 
 				// Verify the operation failed
 				Expect(err).ToNot(BeNil())
@@ -1315,8 +1355,7 @@ var _ = Describe("assessment service", Ordered, func() {
 				subsets[i] = newInventory(uuid.New(), vcenterIDs[i].String(), true, count)
 				total += count
 			}
-			assessmentSvc := service.NewAssessmentService(s, nil, nil)
-			_, err := assessmentSvc.CreateAssessment(context.TODO(), mappers.AssessmentCreateForm{
+			fixtureForm := mappers.AssessmentCreateForm{
 				ID:                assessmentID,
 				Name:              "delete-vcenter-test",
 				OrgID:             "org1",
@@ -1324,7 +1363,8 @@ var _ = Describe("assessment service", Ordered, func() {
 				SourceType:        sourceType,
 				MainInventory:     newInventory(mainID, "", false, total),
 				SubsetInventories: subsets,
-			})
+			}
+			_, err := s.Assessment().Create(context.TODO(), fixtureForm.ToModel())
 			Expect(err).NotTo(HaveOccurred())
 			return assessmentID, vcenterIDs, mainID
 		}
@@ -1479,7 +1519,7 @@ var _ = Describe("assessment service", Ordered, func() {
 				MainInventory:     mainInv,
 				SubsetInventories: []svcmodel.AssessmentInventory{subset1, subset2},
 			}
-			assessment, err := svc.CreateAssessment(context.TODO(), createForm)
+			assessment, err := s.Assessment().Create(context.TODO(), createForm.ToModel())
 			Expect(err).To(BeNil())
 
 			result, err := svc.AggregateInventories(context.TODO(), assessment.ID)
@@ -1530,7 +1570,7 @@ var _ = Describe("assessment service", Ordered, func() {
 				MainInventory:     mainInv,
 				SubsetInventories: []svcmodel.AssessmentInventory{subset},
 			}
-			assessment, err := svc.CreateAssessment(context.TODO(), createForm)
+			assessment, err := s.Assessment().Create(context.TODO(), createForm.ToModel())
 			Expect(err).To(BeNil())
 
 			result, err := svc.AggregateInventories(context.TODO(), assessment.ID)

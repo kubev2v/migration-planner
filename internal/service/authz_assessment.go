@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -195,35 +196,130 @@ func (a *AuthzAssessmentService) GetVcenterInventory(ctx context.Context, assess
 	return a.inner.GetVcenterInventory(ctx, assessmentId, vcenterID)
 }
 
-func (a *AuthzAssessmentService) CreateAssessment(ctx context.Context, createForm mappers.AssessmentCreateForm) (*svcmodel.Assessment, error) {
+func (a *AuthzAssessmentService) BeginTransaction(ctx context.Context, form mappers.TransactionCreateForm) (svcmodel.AssessmentTransaction, error) {
 	user := auth.MustHaveUser(ctx)
+	if user.Organization != form.OrgID || user.Username != form.Username {
+		return svcmodel.AssessmentTransaction{}, NewErrForbidden("assessment", form.AssessmentID.String())
+	}
 
-	ctx, err := a.store.NewTransactionContext(ctx)
+	if svcmodel.AssessmentOperation(form.Operation) == svcmodel.AssessmentUpdate {
+		if err := a.requireAssessmentEdit(ctx, user.Username, form.AssessmentID); err != nil {
+			return svcmodel.AssessmentTransaction{}, err
+		}
+	}
+
+	return a.inner.BeginTransaction(ctx, form)
+}
+
+func (a *AuthzAssessmentService) GetTransaction(ctx context.Context, assessmentID, transactionID uuid.UUID) (svcmodel.AssessmentTransaction, error) {
+	transaction, err := a.inner.GetTransaction(ctx, assessmentID, transactionID)
 	if err != nil {
-		return nil, err
+		return svcmodel.AssessmentTransaction{}, err
+	}
+
+	user := auth.MustHaveUser(ctx)
+	if user.Organization != transaction.OrgID || user.Username != transaction.Username {
+		return svcmodel.AssessmentTransaction{}, NewErrForbidden("transaction", transaction.ID.String())
+	}
+
+	return transaction, nil
+}
+
+func (a *AuthzAssessmentService) ListTransaction(ctx context.Context, filter *AssessmentTransactionFilter) ([]svcmodel.AssessmentTransaction, error) {
+	user := auth.MustHaveUser(ctx)
+	var scopedFilter AssessmentTransactionFilter
+	if filter != nil {
+		scopedFilter = *filter
+	}
+	scopedFilter.orgID = &user.Organization
+	scopedFilter.username = &user.Username
+	return a.inner.ListTransaction(ctx, &scopedFilter)
+}
+
+func (a *AuthzAssessmentService) UpsertTransactionInventory(ctx context.Context, assessmentID, transactionID uuid.UUID, inventory svcmodel.AssessmentInventory) error {
+	transaction, err := a.GetTransaction(ctx, assessmentID, transactionID)
+	if err != nil {
+		return err
+	}
+
+	user := auth.MustHaveUser(ctx)
+	if transaction.Operation == svcmodel.AssessmentUpdate {
+		if err := a.requireAssessmentEdit(ctx, user.Username, assessmentID); err != nil {
+			return err
+		}
+	}
+
+	return a.inner.UpsertTransactionInventory(ctx, assessmentID, transactionID, inventory)
+}
+
+func (a *AuthzAssessmentService) RollbackTransaction(ctx context.Context, assessmentID, transactionID uuid.UUID) error {
+	if _, err := a.GetTransaction(ctx, assessmentID, transactionID); err != nil {
+		return err
+	}
+	return a.inner.RollbackTransaction(ctx, assessmentID, transactionID)
+}
+
+func (a *AuthzAssessmentService) CommitTransaction(ctx context.Context, assessmentID, transactionID uuid.UUID) error {
+	transaction, err := a.GetTransaction(ctx, assessmentID, transactionID)
+	if err != nil {
+		return err
+	}
+
+	user := auth.MustHaveUser(ctx)
+	if transaction.Operation == svcmodel.AssessmentUpdate {
+		if err := a.requireAssessmentEdit(ctx, user.Username, assessmentID); err != nil {
+			return err
+		}
+	}
+
+	ctx, err = a.store.NewTransactionContext(ctx)
+	if err != nil {
+		return err
 	}
 	defer func() {
 		_, _ = store.Rollback(ctx)
 	}()
 
-	assessment, err := a.inner.CreateAssessment(ctx, createForm)
-	if err != nil {
-		return nil, err
+	if err := a.inner.CommitTransaction(ctx, assessmentID, transactionID); err != nil {
+		return err
 	}
 
-	updates := store.NewRelationshipBuilder().
-		With(model.NewAssessmentResource(assessment.ID.String()), model.OwnerRelation, model.NewUserSubject(user.Username)).
-		Build()
-
-	if err := a.store.Authz().WriteRelationships(ctx, updates); err != nil {
-		return nil, fmt.Errorf("authz: failed to write owner relation: %w", err)
+	// A create commit produces a brand-new assessment; record its owner relation
+	// atomically with the commit (mirrors the legacy CreateAssessment authz).
+	if transaction.Operation == svcmodel.AssessmentCreate {
+		updates := store.NewRelationshipBuilder().
+			With(model.NewAssessmentResource(transaction.AssessmentID.String()), model.OwnerRelation, model.NewUserSubject(user.Username)).
+			Build()
+		if err := a.store.Authz().WriteRelationships(ctx, updates); err != nil {
+			return fmt.Errorf("authz: failed to write owner relation: %w", err)
+		}
 	}
 
 	if _, err := store.Commit(ctx); err != nil {
-		return nil, err
+		return err
 	}
 
-	return assessment, nil
+	return nil
+}
+
+// requireAssessmentEdit ensures the assessment exists and the user may edit it.
+func (a *AuthzAssessmentService) requireAssessmentEdit(ctx context.Context, username string, assessmentID uuid.UUID) error {
+	_, err := a.store.Assessment().Get(ctx, assessmentID)
+	if errors.Is(err, store.ErrRecordNotFound) {
+		return NewErrAssessmentNotFound(assessmentID)
+	}
+	if err != nil {
+		return fmt.Errorf("failed to get assessment: %w", err)
+	}
+
+	resource, err := a.store.Authz().GetPermissions(ctx, username, model.NewAssessmentResource(assessmentID.String()))
+	if err != nil {
+		return fmt.Errorf("failed to get assessment permissions: %w", err)
+	}
+	if !model.EditPermission.In(resource.Permissions) {
+		return NewErrForbidden("assessment", assessmentID.String())
+	}
+	return nil
 }
 
 func (a *AuthzAssessmentService) UpdateAssessment(ctx context.Context, id uuid.UUID, name *string) (*svcmodel.Assessment, error) {

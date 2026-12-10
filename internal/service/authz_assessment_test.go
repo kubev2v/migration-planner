@@ -499,7 +499,7 @@ var _ = Describe("authz assessment service", Ordered, func() {
 			}
 
 			ctx := ctxWithUser("user1", "org1")
-			assessment, err := svc.CreateAssessment(ctx, createForm)
+			assessment, err := createViaTx(ctx, svc, s, createForm)
 
 			Expect(err).To(BeNil())
 			Expect(assessment).ToNot(BeNil())
@@ -532,7 +532,7 @@ var _ = Describe("authz assessment service", Ordered, func() {
 			}
 
 			ctx := ctxWithUser("user1", "org1")
-			_, err = svc.CreateAssessment(ctx, createForm)
+			_, err = createViaTx(ctx, svc, s, createForm)
 			Expect(err).To(BeNil())
 
 			// List should find it through authz
@@ -554,7 +554,7 @@ var _ = Describe("authz assessment service", Ordered, func() {
 			}
 
 			ctx := ctxWithUser("user1", "org1")
-			assessment, err := svc.CreateAssessment(ctx, createForm)
+			assessment, err := createViaTx(ctx, svc, s, createForm)
 
 			Expect(err).ToNot(BeNil())
 			Expect(assessment).To(BeNil())

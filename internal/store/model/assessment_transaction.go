@@ -15,6 +15,8 @@ type AssessmentTransaction struct {
 	OwnerFirstName string                           `gorm:"type:VARCHAR(100);not null;default:''"`
 	OwnerLastName  string                           `gorm:"type:VARCHAR(100);not null;default:''"`
 	Operation      string                           `gorm:"not null"`
+	SourceType     string                           `gorm:"not null"`
+	SourceID       *uuid.UUID                       `gorm:"type:uuid"`
 	CreatedAt      time.Time                        `gorm:"not null;default:now()"`
 	ExpiresAt      time.Time                        `gorm:"not null"`
 	Inventories    []AssessmentTransactionInventory `gorm:"foreignKey:TransactionID;references:ID;constraint:OnDelete:CASCADE;"`
@@ -29,6 +31,7 @@ type AssessmentTransactionInventory struct {
 	TransactionID   uuid.UUID `gorm:"type:uuid;not null;index;uniqueIndex:assessment_transaction_inventory_transaction_vcenter_key"`
 	CreatedAt       time.Time `gorm:"not null;default:now()"`
 	Name            string    `gorm:"not null"`
+	IsSubset        bool      `gorm:"not null;default:false"`
 	VCenterID       string    `gorm:"column:vcenter_id;not null;uniqueIndex:assessment_transaction_inventory_transaction_vcenter_key"`
 	VMsCount        int       `gorm:"column:vms_count;not null"`
 	HostsCount      int       `gorm:"column:hosts_count;not null"`

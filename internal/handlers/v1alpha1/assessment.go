@@ -69,23 +69,60 @@ func (h *ServiceHandler) CreateAssessment(ctx context.Context, request server.Cr
 		WithUUIDPtr("source_id", createForm.SourceID).
 		Log()
 
-	assessment, err := h.assessmentSrv.CreateAssessment(ctx, createForm)
+	// Build the assessment through the transaction flow (open -> stage -> commit),
+	// the same path RVTools uses.
+	txForm := svcmappers.TransactionCreateForm{
+		AssessmentID:   createForm.ID,
+		AssessmentName: createForm.Name,
+		OrgID:          createForm.OrgID,
+		Username:       createForm.Username,
+		OwnerFirstName: util.DerefString(createForm.OwnerFirstName),
+		OwnerLastName:  util.DerefString(createForm.OwnerLastName),
+		Operation:      svcmodel.AssessmentCreate.String(),
+		SourceType:     createForm.SourceType,
+		SourceID:       createForm.SourceID,
+	}
+	if createForm.SourceType == service.SourceTypeInventory {
+		txForm.Inventory = &createForm.MainInventory
+	}
+
+	transaction, err := h.assessmentSrv.BeginTransaction(ctx, txForm)
 	if err != nil {
+		logger.Error(err).WithString("step", "open_transaction").Log()
 		switch err.(type) {
-		case *service.ErrAssessmentCreationForbidden:
-			logger.Error(err).WithString("step", "authorization").Log()
+		case *service.ErrAssessmentCreationForbidden, *service.ErrForbidden:
 			return server.CreateAssessment401JSONResponse{Message: err.Error()}, nil
-		case *service.ErrSourceHasNoInventory:
-			logger.Error(err).WithString("step", "inventory_check").Log()
-			return server.CreateAssessment400JSONResponse{Message: err.Error()}, nil
-		case *service.ErrInventoryHasNoVMs:
-			logger.Error(err).WithString("step", "inventory_validation").Log()
-			return server.CreateAssessment400JSONResponse{Message: err.Error()}, nil
-		case *service.ErrDuplicateKey:
-			logger.Error(err).WithString("step", "validate_input").Log()
+		case *service.ErrSourceHasNoInventory, *service.ErrInventoryHasNoVMs,
+			*service.ErrDuplicateKey, *service.ErrInvalidRequest:
 			return server.CreateAssessment400JSONResponse{Message: err.Error()}, nil
 		default:
-			logger.Error(err).Log()
+			return server.CreateAssessment500JSONResponse{Message: err.Error()}, nil
+		}
+	}
+
+	if err := h.assessmentSrv.CommitTransaction(ctx, transaction.AssessmentID, transaction.ID); err != nil {
+		logger.Error(err).WithString("step", "commit_transaction").Log()
+		switch err.(type) {
+		case *service.ErrAssessmentCreationForbidden, *service.ErrForbidden:
+			return server.CreateAssessment401JSONResponse{Message: err.Error()}, nil
+		case *service.ErrSourceHasNoInventory, *service.ErrInventoryHasNoVMs,
+			*service.ErrDuplicateKey, *service.ErrInvalidRequest:
+			return server.CreateAssessment400JSONResponse{Message: err.Error()}, nil
+		default:
+			return server.CreateAssessment500JSONResponse{Message: err.Error()}, nil
+		}
+	}
+
+	assessment, err := h.assessmentSrv.GetAssessment(ctx, transaction.AssessmentID)
+	if err != nil {
+		logger.Error(err).WithString("step", "get_assessment").Log()
+		switch err.(type) {
+		case *service.ErrAssessmentCreationForbidden, *service.ErrForbidden:
+			return server.CreateAssessment401JSONResponse{Message: err.Error()}, nil
+		case *service.ErrSourceHasNoInventory, *service.ErrInventoryHasNoVMs,
+			*service.ErrDuplicateKey, *service.ErrInvalidRequest:
+			return server.CreateAssessment400JSONResponse{Message: err.Error()}, nil
+		default:
 			return server.CreateAssessment500JSONResponse{Message: err.Error()}, nil
 		}
 	}
@@ -122,7 +159,7 @@ func (h *ServiceHandler) CheckAssessmentName(ctx context.Context, request server
 		return server.CheckAssessmentName409Response{}, nil
 	}
 
-	transactions, err := h.transactionSrv.List(ctx, service.NewAssessmentTransactionFilter().ByAssessmentName(request.Params.Name))
+	transactions, err := h.assessmentSrv.ListTransaction(ctx, service.NewAssessmentTransactionFilter().ByAssessmentName(request.Params.Name))
 	if err != nil {
 		logger.Error(err).Log()
 		return server.CheckAssessmentName500Response{}, nil
@@ -221,9 +258,10 @@ func (h *ServiceHandler) CreateRVToolsAssessmentV2(ctx context.Context, request 
 		OwnerFirstName: user.FirstName,
 		OwnerLastName:  user.LastName,
 		Operation:      svcmodel.AssessmentCreate.String(),
+		SourceType:     service.SourceTypeRvtools,
 	}
 
-	transaction, err := h.transactionSrv.Create(ctx, form)
+	transaction, err := h.assessmentSrv.BeginTransaction(ctx, form)
 	if err != nil {
 		switch err.(type) {
 		case *service.ErrDuplicateKey:
@@ -566,9 +604,10 @@ func (h *ServiceHandler) StartAssessmentTransaction(ctx context.Context, request
 		OwnerFirstName: util.DerefString(assessment.OwnerFirstName),
 		OwnerLastName:  util.DerefString(assessment.OwnerLastName),
 		Operation:      svcmodel.AssessmentUpdate.String(),
+		SourceType:     service.SourceTypeRvtools,
 	}
 
-	transaction, err := h.transactionSrv.Create(ctx, form)
+	transaction, err := h.assessmentSrv.BeginTransaction(ctx, form)
 	if err != nil {
 		switch err.(type) {
 		case *service.ErrDuplicateKey:
@@ -622,7 +661,7 @@ func (h *ServiceHandler) UploadAssessmentTransactionFile(ctx context.Context, re
 		WithUUID("transaction_id", request.TxId).
 		Build()
 
-	transaction, err := h.transactionSrv.Get(ctx, request.Id, request.TxId)
+	transaction, err := h.assessmentSrv.GetTransaction(ctx, request.Id, request.TxId)
 	if err != nil {
 		switch err.(type) {
 		case *service.ErrResourceNotFound:
@@ -679,7 +718,7 @@ func (h *ServiceHandler) CommitAssessmentTransaction(ctx context.Context, reques
 		WithUUID("transaction_id", request.TxId).
 		Build()
 
-	if err := h.transactionSrv.Commit(ctx, request.Id, request.TxId); err != nil {
+	if err := h.assessmentSrv.CommitTransaction(ctx, request.Id, request.TxId); err != nil {
 		switch err.(type) {
 		case *service.ErrInvalidRequest:
 			return server.CommitAssessmentTransaction400JSONResponse{Message: err.Error()}, nil
@@ -721,7 +760,7 @@ func (h *ServiceHandler) RollbackAssessmentTransaction(ctx context.Context, requ
 		WithUUID("transaction_id", request.TxId).
 		Build()
 
-	if err := h.transactionSrv.Rollback(ctx, request.Id, request.TxId); err != nil {
+	if err := h.assessmentSrv.RollbackTransaction(ctx, request.Id, request.TxId); err != nil {
 		switch err.(type) {
 		case *service.ErrResourceNotFound:
 			return server.RollbackAssessmentTransaction404JSONResponse{Message: err.Error()}, nil
@@ -745,7 +784,7 @@ func (h *ServiceHandler) GetAssessmentTransaction(ctx context.Context, request s
 		WithUUID("transaction_id", request.TxId).
 		Build()
 
-	transaction, err := h.transactionSrv.Get(ctx, request.Id, request.TxId)
+	transaction, err := h.assessmentSrv.GetTransaction(ctx, request.Id, request.TxId)
 	if err != nil {
 		switch err.(type) {
 		case *service.ErrResourceNotFound:
