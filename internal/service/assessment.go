@@ -82,6 +82,9 @@ func (as *AssessmentService) ListAssessments(ctx context.Context, filter *Assess
 	if filter.NameLike != "" {
 		storeFilter = storeFilter.WithNameLike(filter.NameLike)
 	}
+	if filter.Name != "" {
+		storeFilter = storeFilter.WithName(filter.Name)
+	}
 
 	assessments, err := as.store.Assessment().List(ctx, storeFilter)
 	if err != nil {
@@ -499,6 +502,7 @@ type AssessmentFilter struct {
 	Source   string
 	SourceID string
 	NameLike string
+	Name     string
 	IDs      []uuid.UUID
 	Limit    int
 	Offset   int
@@ -525,6 +529,11 @@ func (f *AssessmentFilter) WithSourceID(sourceID string) *AssessmentFilter {
 
 func (f *AssessmentFilter) WithNameLike(pattern string) *AssessmentFilter {
 	f.NameLike = pattern
+	return f
+}
+
+func (f *AssessmentFilter) WithName(name string) *AssessmentFilter {
+	f.Name = name
 	return f
 }
 

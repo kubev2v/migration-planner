@@ -31,8 +31,13 @@ type imageApi interface {
 
 type assessmentApi interface {
 	CreateAssessment(name, sourceType string, sourceId *uuid.UUID, inventory *v1alpha1.Inventory) (*v1alpha1.AssessmentV2, error)
-	CreateAssessmentFromRvtools(name, filepath string) (*v1alpha1.AssessmentV2, error)
-	UploadRVToolsToAssessment(uuid.UUID, string) (*v1alpha1.Job, error)
+	CheckAssessmentName(name string) (int, error)
+	CreateRVToolsTransaction(name, filename string) (*v1alpha1.AssessmentTransaction, error)
+	StartAssessmentTransaction(id uuid.UUID, filename string) (*v1alpha1.AssessmentTransaction, error)
+	GetAssessmentTransaction(id, txID uuid.UUID) (*v1alpha1.AssessmentTransaction, error)
+	UploadAssessmentTransactionFile(id, txID uuid.UUID, filename string) error
+	CommitAssessmentTransaction(id, txID uuid.UUID) (*v1alpha1.AssessmentV2, error)
+	RollbackAssessmentTransaction(id, txID uuid.UUID) error
 	GetVCenter(uuid.UUID, string) (*v1alpha1.AssessmentVCenterV2, error)
 	GetVCenterCluster(uuid.UUID, string, string) (*v1alpha1.InventoryData, error)
 	DeleteVCenterInventory(uuid.UUID, string) (int, error)
@@ -46,7 +51,6 @@ type assessmentApi interface {
 }
 
 type jobApi interface {
-	CreateRVToolsJob(name, filepath string) (*v1alpha1.Job, error)
 	GetJob(id int64) (*v1alpha1.Job, error)
 	CancelJob(id int64) (*v1alpha1.Job, error)
 }
