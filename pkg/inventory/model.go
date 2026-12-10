@@ -287,7 +287,13 @@ type Datastore struct {
 type Network struct {
 	Name     string
 	Type     string
-	Dvswitch string
 	VlanId   string
 	VmsCount int
+	Switch   *NetworkSwitch `json:",omitempty"`
+}
+
+type NetworkSwitch struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+	MTU  *int32 `json:"mtu"`
 }

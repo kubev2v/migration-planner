@@ -359,13 +359,20 @@ func hostNvmeTopologyToAPI(interfaces []svcmodel.HostNvmeInterface) *[]api.HostN
 }
 
 func networkToAPI(n svcmodel.Network) api.Network {
-	return api.Network{
-		Dvswitch: n.Dvswitch,
+	network := api.Network{
 		Name:     n.Name,
 		Type:     api.NetworkType(n.Type),
 		VlanId:   n.VlanId,
 		VmsCount: n.VmsCount,
 	}
+	if n.Switch != nil {
+		network.Switch = &api.InventoryNetworkSwitch{
+			Name: n.Switch.Name,
+			Type: api.InventoryNetworkSwitchType(n.Switch.Type),
+			Mtu:  n.Switch.MTU,
+		}
+	}
+	return network
 }
 
 func vmResourceBreakdownToAPI(b svcmodel.VMResourceBreakdown) api.VMResourceBreakdown {

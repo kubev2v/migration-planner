@@ -354,12 +354,9 @@ func infraFromDuckDB(i *inventory.InfraData) svcmodel.Infra {
 	networks := make([]svcmodel.Network, 0, len(i.Networks))
 	for _, n := range i.Networks {
 		net := svcmodel.Network{
-			Name: n.Name,
-			Type: svcmodel.NetworkType(n.Type),
-		}
-		if n.Dvswitch != "" {
-			dvs := n.Dvswitch
-			net.Dvswitch = &dvs
+			Name:   n.Name,
+			Type:   svcmodel.NetworkType(n.Type),
+			Switch: n.Switch,
 		}
 		if n.VlanId != "" {
 			vlan := n.VlanId

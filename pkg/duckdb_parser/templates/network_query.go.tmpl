@@ -14,7 +14,7 @@ network_usage AS (
         COALESCE(l.group_details.port_group.id, NULLIF(n."Port Group ID", '')) AS group_id,
         COALESCE(l.group_details.host, NULLIF(i."Host", '')) AS host,
         COALESCE(l.group_details.switch_id, l.group_details.switch_name, NULLIF(n."Switch", '')) AS switch_ref,
-        COALESCE(l.group_details.switch_name, NULLIF(n."Switch", '')) AS switch_name,
+        l.group_details.port_group.switch AS linked_switch,
         NULLIF(n."VLAN", '') AS vlan
     FROM vnetwork n
     JOIN vinfo i ON n."VM ID" = i."VM ID"
@@ -25,20 +25,30 @@ network_usage AS (
       AND COALESCE(i."migration_excluded", false) = false
       {{- .VMListFilter }}
     {{- end }}
+),
+networks AS (
+    SELECT
+        "name",
+        "type",
+        CASE WHEN MIN(vlan) = MAX(vlan) THEN MIN(vlan) ELSE '' END AS "vlanId",
+        COUNT(*) AS "vmsCount",
+        CASE WHEN COUNT(linked_switch) = COUNT(*) AND MIN(linked_switch) = MAX(linked_switch)
+            THEN MIN(linked_switch) END AS linked_switch
+    FROM network_usage
+    GROUP BY
+        "name",
+        "type",
+        group_id,
+        CASE WHEN "type" = 'standard' THEN host END,
+        CASE WHEN group_id IS NULL THEN switch_ref END
 )
 SELECT
     "name",
     "type",
-    CASE WHEN "type" = 'distributed' AND MIN(switch_name) = MAX(switch_name)
-        THEN MIN(switch_name) ELSE '' END AS "dvswitch",
-    CASE WHEN MIN(vlan) = MAX(vlan) THEN MIN(vlan) ELSE '' END AS "vlanId",
-    COUNT(*) AS "vmsCount"
-FROM network_usage
-GROUP BY
-    "name",
-    "type",
-    group_id,
-    CASE WHEN "type" = 'standard' THEN host END,
-    CASE WHEN group_id IS NULL THEN switch_ref END
+    "vlanId",
+    "vmsCount",
+    linked_switch.name AS switch_name,
+    linked_switch.mtu AS switch_mtu
+FROM networks
 {{- if and .Limit (gt .Limit 0) }} LIMIT {{.Limit}}{{end}}
 {{- if and .Offset (gt .Offset 0) }} OFFSET {{.Offset}}{{end}};
