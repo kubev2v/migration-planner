@@ -517,7 +517,7 @@ func (h *ServiceHandler) DeleteAssessment(ctx context.Context, request server.De
 	}
 
 	logger.Success().WithUUID("assessment_id", assessmentID).Log()
-	return server.DeleteAssessment200JSONResponse{}, nil
+	return server.DeleteAssessment204Response{}, nil
 }
 
 // (POST /api/v2/assessments/{id}/share)

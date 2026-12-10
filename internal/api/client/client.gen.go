@@ -4305,7 +4305,6 @@ func (r CreateRVToolsAssessmentV2Response) StatusCode() int {
 type DeleteAssessmentResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
-	JSON200      *AssessmentV2
 	JSON400      *Error
 	JSON401      *Error
 	JSON403      *Error
@@ -7206,13 +7205,6 @@ func ParseDeleteAssessmentResponse(rsp *http.Response) (*DeleteAssessmentRespons
 	}
 
 	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest AssessmentV2
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {

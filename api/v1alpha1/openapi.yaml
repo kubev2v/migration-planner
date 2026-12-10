@@ -1301,12 +1301,8 @@ paths:
             type: string
             format: uuid
       responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AssessmentV2"
+        "204":
+          description: No Content
         "400":
           description: Bad Request
           content:
