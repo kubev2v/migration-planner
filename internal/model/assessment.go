@@ -30,7 +30,8 @@ func (a Assessment) GetSubsetInventory(id uuid.UUID) (AssessmentInventory, error
 		if !inventory.IsSubset {
 			continue
 		}
-		if inventory.VCenterID == id.String() {
+		storedID, err := uuid.Parse(inventory.VCenterID)
+		if err == nil && storedID == id {
 			return inventory, nil
 		}
 	}

@@ -318,6 +318,152 @@ var _ = Describe("InventoryToV2API", func() {
 	}
 })
 
+var _ = Describe("AssessmentToV2API", func() {
+	var assessment *model2.Assessment
+
+	BeforeEach(func() {
+		assessment = &model2.Assessment{
+			SourceType: service.SourceTypeRvtools,
+			MainInventory: model2.AssessmentInventory{
+				Name: "combined.xlsx",
+				Inventory: model2.Inventory{
+					Vcenter: &model2.InventoryData{Vms: model2.VMs{Total: 30}},
+				},
+			},
+		}
+	})
+
+	It("returns named RVTools subsets with their vCenter IDs and preserves duplicate filenames", func() {
+		first, second, unnamed := uuid.New(), uuid.New(), uuid.New()
+		assessment.SubsetInventories = []model2.AssessmentInventory{
+			{VCenterID: first.String(), Name: "same.xlsx", IsSubset: true},
+			{VCenterID: second.String(), Name: "same.xlsx", IsSubset: true},
+			{VCenterID: unnamed.String(), IsSubset: true},
+		}
+
+		result := mappers.AssessmentToV2API(assessment)
+		Expect(result.Files).NotTo(BeNil())
+		Expect(*result.Files).To(ConsistOf(
+			api.AssessmentRvtoolsFile{VcenterId: first.String(), Filename: "same.xlsx"},
+			api.AssessmentRvtoolsFile{VcenterId: second.String(), Filename: "same.xlsx"},
+		))
+		Expect(result.Vcenters).To(ConsistOf(
+			api.SubResource{Id: first.String()},
+			api.SubResource{Id: second.String()},
+			api.SubResource{Id: unnamed.String()},
+		))
+		Expect(result.Data.Data.Vms.Total).To(Equal(30))
+	})
+
+	It("resolves an uppercase stored vCenter using the published file ID", func() {
+		assessment.SubsetInventories = []model2.AssessmentInventory{
+			{VCenterID: "550E8400-E29B-41D4-A716-446655440000", Name: "east.xlsx", IsSubset: true},
+		}
+
+		response := mappers.AssessmentToV2API(assessment)
+		Expect(response.Files).NotTo(BeNil())
+		Expect(*response.Files).To(HaveLen(1))
+		vcenterID, err := uuid.Parse((*response.Files)[0].VcenterId)
+		Expect(err).NotTo(HaveOccurred())
+		subset, err := assessment.GetSubsetInventory(vcenterID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(subset.Name).To(Equal("east.xlsx"))
+	})
+
+	It("serializes matching canonical UUIDs for RVTools vCenters and file references", func() {
+		assessment.SubsetInventories = []model2.AssessmentInventory{
+			{VCenterID: "550E8400-E29B-41D4-A716-446655440000", Name: "east.xlsx", IsSubset: true},
+			{VCenterID: "550E8400-E29B-41D4-A716-446655440001", IsSubset: true},
+		}
+
+		result := mappers.AssessmentToV2API(assessment)
+		encoded, err := json.Marshal(result)
+		Expect(err).NotTo(HaveOccurred())
+		var fields map[string]json.RawMessage
+		Expect(json.Unmarshal(encoded, &fields)).To(Succeed())
+		Expect(string(fields["vcenters"])).To(MatchJSON(`[
+			{"id":"550e8400-e29b-41d4-a716-446655440000"},
+			{"id":"550e8400-e29b-41d4-a716-446655440001"}
+		]`))
+		Expect(string(fields["files"])).To(MatchJSON(`[
+			{"vcenterId":"550e8400-e29b-41d4-a716-446655440000","filename":"east.xlsx"}
+		]`))
+		Expect(assessment.SubsetInventories[0].VCenterID).To(Equal("550E8400-E29B-41D4-A716-446655440000"))
+	})
+
+	DescribeTable("serializes empty files as an array", func(sourceType string, subsets []model2.AssessmentInventory) {
+		assessment.SourceType = sourceType
+		assessment.SubsetInventories = subsets
+
+		result := mappers.AssessmentToV2API(assessment)
+		Expect(result.Files).NotTo(BeNil())
+		Expect(*result.Files).To(BeEmpty())
+		encoded, err := json.Marshal(result)
+		Expect(err).NotTo(HaveOccurred())
+		var fields map[string]json.RawMessage
+		Expect(json.Unmarshal(encoded, &fields)).To(Succeed())
+		Expect(string(fields["files"])).To(Equal("[]"))
+	},
+		Entry("no RVTools subsets", service.SourceTypeRvtools, nil),
+		Entry("RVTools without saved filenames", service.SourceTypeRvtools, []model2.AssessmentInventory{
+			{VCenterID: uuid.NewString(), IsSubset: true},
+		}),
+		Entry("RVTools with only invalid file metadata", service.SourceTypeRvtools, []model2.AssessmentInventory{
+			{VCenterID: "not-a-uuid", Name: "file.xlsx", IsSubset: true},
+		}),
+		Entry("agent assessment", service.SourceTypeAgent, []model2.AssessmentInventory{
+			{VCenterID: uuid.NewString(), Name: "agent-label", IsSubset: true},
+		}),
+		Entry("manual assessment", service.SourceTypeInventory, []model2.AssessmentInventory{
+			{VCenterID: uuid.NewString(), Name: "manual-label", IsSubset: true},
+		}),
+	)
+
+	It("preserves agent assessment metadata and group inventories alongside empty files", func() {
+		assessment.ID = uuid.New()
+		assessment.Name = "agent-assessment"
+		assessment.SourceType = service.SourceTypeAgent
+		assessment.MainInventory.VCenterID = "agent-vcenter"
+		subsetID := uuid.New()
+		assessment.SubsetInventories = []model2.AssessmentInventory{
+			{ID: subsetID, Name: "agent-group", VCenterID: "agent-vcenter", IsSubset: true},
+		}
+
+		result := mappers.AssessmentToV2API(assessment)
+
+		Expect(result.Id).To(HaveValue(Equal(assessment.ID)))
+		Expect(result.Name).To(HaveValue(Equal("agent-assessment")))
+		Expect(result.SourceType).To(Equal(api.SourceTypeSource))
+		Expect(result.GroupsInventories).NotTo(BeNil())
+		Expect(*result.GroupsInventories).To(ConsistOf(SatisfyAll(
+			HaveField("Id", subsetID),
+			HaveField("Name", "agent-group"),
+			HaveField("VcenterId", "agent-vcenter"),
+		)))
+		Expect(result.Files).NotTo(BeNil())
+		Expect(*result.Files).To(BeEmpty())
+	})
+
+	It("skips invalid file metadata while preserving assessment data, vCenters, and valid files", func() {
+		validID := uuid.New()
+		assessment.SubsetInventories = []model2.AssessmentInventory{
+			{VCenterID: "invalid", Name: "file.xlsx", IsSubset: true},
+			{VCenterID: validID.String(), Name: "valid.xlsx", IsSubset: true},
+		}
+
+		result := mappers.AssessmentToV2API(assessment)
+		Expect(result.Data.Data.Vms.Total).To(Equal(30))
+		Expect(result.Vcenters).To(ConsistOf(
+			api.SubResource{Id: "invalid"},
+			api.SubResource{Id: validID.String()},
+		))
+		Expect(result.Files).NotTo(BeNil())
+		Expect(*result.Files).To(Equal([]api.AssessmentRvtoolsFile{
+			{VcenterId: validID.String(), Filename: "valid.xlsx"},
+		}))
+	})
+})
+
 var _ = Describe("Inventory collection time", func() {
 	It("preserves source, subset, and assessment collection times in API responses", func() {
 		raw := []byte(`{"vcenter_id":"vc-1","clusters":{},"collection_time":"2026-09-20T10:30:00Z"}`)

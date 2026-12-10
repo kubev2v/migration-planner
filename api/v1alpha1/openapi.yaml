@@ -3631,6 +3631,19 @@ components:
         - key
         - value
 
+    AssessmentRvtoolsFile:
+      type: object
+      required:
+        - vcenterId
+        - filename
+      properties:
+        vcenterId:
+          type: string
+          description: Maps to vcenters[].id. Used for deletion.
+        filename:
+          type: string
+          description: Original uploaded filename
+
     AssessmentV2:
       type: object
       properties:
@@ -3652,6 +3665,11 @@ components:
             description: agent may send inventories for different groups of VMs
             items:
               $ref: "#/components/schemas/AssessmentSubsetInventory"
+        files:
+          type: array
+          description: Uploaded RVTools files. Empty for non-RVTools assessments or when no filenames were saved.
+          items:
+            $ref: "#/components/schemas/AssessmentRvtoolsFile"
       required:
         - sourceType
         - data
