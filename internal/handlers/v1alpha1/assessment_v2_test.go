@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"reflect"
 
@@ -61,6 +62,11 @@ func (s *assessmentV2ServiceStub) UpdateAssessment(_ context.Context, id uuid.UU
 func (s *assessmentV2ServiceStub) DeleteVCenterInventory(_ context.Context, assessmentID, vcenterID uuid.UUID) error {
 	s.deletedAssessmentID = assessmentID
 	s.deletedVCenterID = vcenterID
+	return s.deleteErr
+}
+
+func (s *assessmentV2ServiceStub) DeleteAssessment(_ context.Context, assessmentID uuid.UUID) error {
+	s.deletedAssessmentID = assessmentID
 	return s.deleteErr
 }
 
@@ -158,6 +164,23 @@ var _ = Describe("assessment v2 handler", func() {
 			Entry("inventory passes through", &inventoryType, service.SourceTypeInventory, []uuid.UUID{inventory.ID}),
 			Entry("rvtools passes through", &rvtoolsType, service.SourceTypeRvtools, []uuid.UUID{rvtools.ID}),
 		)
+	})
+
+	Context("DeleteAssessment", func() {
+		It("returns 204 No Content without a response body after successful deletion", func() {
+			assessmentID := uuid.New()
+			stub := &assessmentV2ServiceStub{}
+			handler := handlers.NewServiceHandler(nil, stub, nil, nil, nil, nil, nil, nil)
+
+			response, err := handler.DeleteAssessment(context.Background(), server.DeleteAssessmentRequestObject{Id: assessmentID})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(stub.deletedAssessmentID).To(Equal(assessmentID))
+
+			recorder := httptest.NewRecorder()
+			Expect(response.VisitDeleteAssessmentResponse(recorder)).To(Succeed())
+			Expect(recorder.Code).To(Equal(http.StatusNoContent))
+			Expect(recorder.Body.String()).To(BeEmpty())
+		})
 	})
 
 	Context("GetAssessmentV2", func() {
@@ -1003,7 +1026,7 @@ var _ = Describe("assessment v2 handler with database", Ordered, func() {
 			srv := handlers.NewServiceHandler(service.NewSourceService(s, nil), service.NewAssessmentService(s, nil, nil), nil, service.NewSizerService(nil, s), nil, nil, nil, nil)
 			resp, err := srv.DeleteAssessment(ctx, server.DeleteAssessmentRequestObject{Id: assessmentID})
 			Expect(err).To(BeNil())
-			Expect(reflect.TypeOf(resp).String()).To(Equal(reflect.TypeOf(server.DeleteAssessment200JSONResponse{}).String()))
+			Expect(reflect.TypeOf(resp).String()).To(Equal(reflect.TypeOf(server.DeleteAssessment204Response{}).String()))
 
 			// Verify assessment is deleted
 			count := 0

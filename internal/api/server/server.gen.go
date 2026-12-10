@@ -3931,13 +3931,12 @@ type DeleteAssessmentResponseObject interface {
 	VisitDeleteAssessmentResponse(w http.ResponseWriter) error
 }
 
-type DeleteAssessment200JSONResponse AssessmentV2
+type DeleteAssessment204Response struct {
+}
 
-func (response DeleteAssessment200JSONResponse) VisitDeleteAssessmentResponse(w http.ResponseWriter) error {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-
-	return json.NewEncoder(w).Encode(response)
+func (response DeleteAssessment204Response) VisitDeleteAssessmentResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
 }
 
 type DeleteAssessment400JSONResponse Error
