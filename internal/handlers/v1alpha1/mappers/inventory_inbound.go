@@ -3,6 +3,7 @@ package mappers
 import (
 	api "github.com/kubev2v/migration-planner/api/v1alpha1"
 	svcmodel "github.com/kubev2v/migration-planner/internal/model"
+	"github.com/kubev2v/migration-planner/pkg/inventory"
 )
 
 // InventoryFromAPI converts an API inventory to the structured service model.
@@ -348,13 +349,20 @@ func hostNvmeTopologyFromAPI(interfaces []api.HostNvmeInterface) *[]svcmodel.Hos
 }
 
 func networkFromAPI(n api.Network) svcmodel.Network {
-	return svcmodel.Network{
-		Dvswitch: n.Dvswitch,
+	network := svcmodel.Network{
 		Name:     n.Name,
 		Type:     svcmodel.NetworkType(n.Type),
 		VlanId:   n.VlanId,
 		VmsCount: n.VmsCount,
 	}
+	if n.Switch != nil {
+		network.Switch = &inventory.NetworkSwitch{
+			Name: n.Switch.Name,
+			Type: string(n.Switch.Type),
+			MTU:  n.Switch.Mtu,
+		}
+	}
+	return network
 }
 
 func vmResourceBreakdownFromAPI(b api.VMResourceBreakdown) svcmodel.VMResourceBreakdown {

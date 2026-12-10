@@ -161,6 +161,12 @@ const (
 	IdentityKindRegular  IdentityKind = "regular"
 )
 
+// Defines values for InventoryNetworkSwitchType.
+const (
+	InventoryNetworkSwitchTypeDistributed InventoryNetworkSwitchType = "distributed"
+	InventoryNetworkSwitchTypeStandard    InventoryNetworkSwitchType = "standard"
+)
+
 // Defines values for JobStatus.
 const (
 	JobStatusCancelled  JobStatus = "cancelled"
@@ -1097,6 +1103,17 @@ type InventoryData struct {
 	Vms                VMs                 `json:"vms"`
 }
 
+// InventoryNetworkSwitch defines model for InventoryNetworkSwitch.
+type InventoryNetworkSwitch struct {
+	// Mtu Reported switch MTU in bytes, or null when unknown.
+	Mtu  *int32                     `json:"mtu"`
+	Name string                     `json:"name"`
+	Type InventoryNetworkSwitchType `json:"type"`
+}
+
+// InventoryNetworkSwitchType defines model for InventoryNetworkSwitch.Type.
+type InventoryNetworkSwitchType string
+
 // InventoryTotals Inventory totals for the cluster
 type InventoryTotals struct {
 	// TotalCPU Total CPU cores across all VMs in the cluster
@@ -1277,11 +1294,11 @@ type MigrationIssues = []MigrationIssue
 
 // Network defines model for Network.
 type Network struct {
-	Dvswitch *string     `json:"dvswitch,omitempty"`
-	Name     string      `json:"name"`
-	Type     NetworkType `json:"type"`
-	VlanId   *string     `json:"vlanId,omitempty"`
-	VmsCount *int        `json:"vmsCount,omitempty"`
+	Name     string                  `json:"name"`
+	Switch   *InventoryNetworkSwitch `json:"switch,omitempty"`
+	Type     NetworkType             `json:"type"`
+	VlanId   *string                 `json:"vlanId,omitempty"`
+	VmsCount *int                    `json:"vmsCount,omitempty"`
 }
 
 // NetworkType defines model for Network.Type.
