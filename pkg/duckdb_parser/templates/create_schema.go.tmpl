@@ -150,8 +150,13 @@ CREATE TABLE IF NOT EXISTS vnic (
     "Host" VARCHAR,
     "Host ID" VARCHAR,
     "Network Device" VARCHAR,
-    "Speed" INTEGER
+    "Speed" INTEGER,
+    "Make" VARCHAR,
+    "Model" VARCHAR
 );
+
+ALTER TABLE vnic ADD COLUMN IF NOT EXISTS "Make" VARCHAR;
+ALTER TABLE vnic ADD COLUMN IF NOT EXISTS "Model" VARCHAR;
 
 CREATE TABLE IF NOT EXISTS physical_nic_connections (
     "Host ID" VARCHAR,
