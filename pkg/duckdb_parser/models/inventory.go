@@ -55,12 +55,13 @@ type Host struct {
 
 // Network represents a VMware network.
 type Network struct {
-	Cluster  string `db:"cluster" json:"-"`
-	Dvswitch string `db:"dvswitch" json:"dvswitch"`
-	Name     string `db:"name" json:"name"`
-	Type     string `db:"type" json:"type"`
-	VlanId   string `db:"vlanId" json:"vlanId"`
-	VmsCount int    `db:"vmsCount" json:"vmsCount"`
+	Cluster    string  `db:"cluster" json:"-"`
+	Name       string  `db:"name" json:"name"`
+	Type       string  `db:"type" json:"type"`
+	VlanId     string  `db:"vlanId" json:"vlanId"`
+	VmsCount   int     `db:"vmsCount" json:"vmsCount"`
+	SwitchName *string `db:"switch_name" json:"-"`
+	SwitchMTU  *int32  `db:"switch_mtu" json:"-"`
 }
 
 // Cluster represents a VMware cluster with its resources.

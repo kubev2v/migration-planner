@@ -532,13 +532,20 @@ func (p *Parser) buildInfraData(
 	} else if networkModels != nil {
 		networks := make([]inventory.Network, 0, len(networkModels))
 		for _, n := range networkModels {
-			networks = append(networks, inventory.Network{
+			network := inventory.Network{
 				Name:     n.Name,
 				Type:     n.Type,
-				Dvswitch: n.Dvswitch,
 				VlanId:   n.VlanId,
 				VmsCount: n.VmsCount,
-			})
+			}
+			if n.SwitchName != nil {
+				network.Switch = &inventory.NetworkSwitch{
+					Name: *n.SwitchName,
+					Type: n.Type,
+					MTU:  n.SwitchMTU,
+				}
+			}
+			networks = append(networks, network)
 		}
 		infraData.Networks = networks
 	}

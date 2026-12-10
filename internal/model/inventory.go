@@ -7,7 +7,11 @@
 // into these types, and converted to the API model by the handler mappers.
 package model
 
-import "time"
+import (
+	"time"
+
+	"github.com/kubev2v/migration-planner/pkg/inventory"
+)
 
 // Inventory versions, mirrored from the persistence layer.
 const (
@@ -270,11 +274,11 @@ type NetworkType string
 
 // Network describes a single network.
 type Network struct {
-	Dvswitch *string     `json:"dvswitch,omitempty"`
-	Name     string      `json:"name"`
-	Type     NetworkType `json:"type"`
-	VlanId   *string     `json:"vlanId,omitempty"`
-	VmsCount *int        `json:"vmsCount,omitempty"`
+	Switch   *inventory.NetworkSwitch `json:"switch,omitempty"`
+	Name     string                   `json:"name"`
+	Type     NetworkType              `json:"type"`
+	VlanId   *string                  `json:"vlanId,omitempty"`
+	VmsCount *int                     `json:"vmsCount,omitempty"`
 }
 
 // VMResourceBreakdown breaks a resource total down by migratability.

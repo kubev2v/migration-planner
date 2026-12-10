@@ -3368,10 +3368,26 @@ components:
           type: string
         vlanId:
           type: string
-        dvswitch:
-          type: string
+        switch:
+          $ref: "#/components/schemas/InventoryNetworkSwitch"
         vmsCount:
           type: integer
+
+    InventoryNetworkSwitch:
+      type: object
+      required: [name, type, mtu]
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum: [standard, distributed]
+          x-enum-varnames: [InventoryNetworkSwitchTypeStandard, InventoryNetworkSwitchTypeDistributed]
+        mtu:
+          type: integer
+          format: int32
+          nullable: true
+          description: Reported switch MTU in bytes, or null when unknown.
 
     StorageArray:
       type: object
