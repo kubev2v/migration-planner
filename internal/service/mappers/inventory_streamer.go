@@ -61,8 +61,8 @@ func ToStreamerModel(inventory model.Inventory) events.Inventory {
 			Type:     string(network.Type),
 			VmsCount: network.VmsCount,
 		}
-		if network.Dvswitch != nil {
-			mapped.Dvswitch = *network.Dvswitch
+		if network.Switch != nil && network.Switch.Type == "distributed" {
+			mapped.Dvswitch = network.Switch.Name
 		}
 		if network.VlanId != nil {
 			mapped.VlanId = *network.VlanId

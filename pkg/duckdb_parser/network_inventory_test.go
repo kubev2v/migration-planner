@@ -130,14 +130,12 @@ var _ = Describe("Assessment network inventory", func() {
 		workloadNetwork := inventory.Network{
 			Name:     "VM Network",
 			Type:     "distributed",
-			Dvswitch: "dvSwitch-1",
 			VlanId:   "100",
 			VmsCount: 2,
 		}
 		otherNetwork := inventory.Network{
 			Name:     "Other Network",
 			Type:     "distributed",
-			Dvswitch: "dvSwitch-2",
 			VmsCount: 1,
 		}
 
@@ -208,7 +206,6 @@ var _ = Describe("Assessment network inventory", func() {
 		distributed := inventory.Network{
 			Name:     "VM Network",
 			Type:     "distributed",
-			Dvswitch: "vDSwitch0",
 			VlanId:   "341",
 			VmsCount: 1,
 		}
