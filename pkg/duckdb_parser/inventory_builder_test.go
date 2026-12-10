@@ -122,8 +122,8 @@ var (
 	}
 	vHostHeaders      = []string{"Datacenter", "Cluster", "# Cores", "# CPU", "Object ID", "# Memory", "Model", "Vendor", "Host", "Config status", "VMotion support", "Storage VMotion support"}
 	vDatastoreHeaders = []string{"Hosts", "Address", "Name", "Object ID", "Free MiB", "MHA", "Capacity MiB", "Type",
-		"SIOC Enabled", "SIOC Congestion Threshold", "SIOC Congestion Threshold Mode", "SIOC Percent Of Peak Throughput"}
-	vClusterHeaders = []string{"Name", "Object ID", "DRS enabled", "DRS default VM behavior", "HA enabled"}
+		"SIOC Enabled", "SIOC Congestion Threshold", "SIOC Congestion Threshold Mode", "SIOC Percent Of Peak Throughput", "VI SDK UUID"}
+	vClusterHeaders = []string{"Name", "Object ID", "DRS enabled", "DRS default VM behavior", "HA enabled", "VI SDK UUID"}
 )
 
 // defaultStandardSheets returns vInfo, vHost, default vDatastore, and vCluster from hosts for createTestExcel.
@@ -1660,11 +1660,11 @@ func TestBuildInventory_VMListFilter(t *testing.T) {
 
 	// Add dvPort data (network ports) - this is what the Networks() query reads
 	dvport := []map[string]string{
-		{"Port": "VM Network", "VLAN": "100", "Switch": "vSwitch0"},
-		{"Port": "Storage Network", "VLAN": "200", "Switch": "vSwitch1"},
-		{"Port": "Management Network", "VLAN": "300", "Switch": "vSwitch2"},
+		{"Port": "VM Network", "VLAN": "100", "Switch": "vSwitch0", "VI SDK UUID": "test-vcenter-uuid"},
+		{"Port": "Storage Network", "VLAN": "200", "Switch": "vSwitch1", "VI SDK UUID": "test-vcenter-uuid"},
+		{"Port": "Management Network", "VLAN": "300", "Switch": "vSwitch2", "VI SDK UUID": "test-vcenter-uuid"},
 	}
-	dvportHeaders := []string{"Port", "VLAN", "Switch"}
+	dvportHeaders := []string{"Port", "VLAN", "Switch", "VI SDK UUID"}
 
 	sheets := append(defaultStandardSheets(vms, hosts),
 		NewExcelSheet("vNetwork", vnetworkHeaders, vnetwork),

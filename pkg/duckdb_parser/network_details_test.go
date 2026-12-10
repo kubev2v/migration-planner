@@ -461,7 +461,7 @@ var _ = Describe("Network topology", func() {
 			    ('host-1', 'vSwitch0', 'key-1', 1500),
 			    ('host-2', 'vSwitch0', 'key-2', 9000);
 
-			INSERT INTO dvswitch
+			INSERT INTO dvswitch ("Name", "Switch", "Object ID", "Max MTU")
 			VALUES
 			    ('distributed', 'distributed', 'dvs-1', 9000);
 
@@ -611,7 +611,7 @@ var _ = Describe("Network topology", func() {
 			}
 			if withPorts {
 				sheets = append(sheets,
-					NewExcelSheet("vPort", []string{"Host", "Port Group", "Switch", "VLAN"}, []map[string]string{
+					NewExcelSheet("vPort", []string{"Host", "Port Group", "Switch", "VLAN", "VI SDK UUID"}, []map[string]string{
 						{"Host": "host-1", "Port Group": "shared", "Switch": "vSwitch0", "VLAN": "0"},
 						{"Host": "host-1", "Port Group": "shared", "Switch": "vSwitch0", "VLAN": "0"},
 						{"Host": "host-2", "Port Group": "shared", "Switch": "vSwitch0", "VLAN": "200"},
@@ -621,7 +621,7 @@ var _ = Describe("Network topology", func() {
 						{"Host": "host-1", "Port Group": "blank-standard", "Switch": "same-switch", "VLAN": ""},
 						{"Host": "host-2", "Port Group": "management", "Switch": "dvs-1", "VLAN": "200"},
 					}),
-					NewExcelSheet("dvPort", []string{"Port", "Switch", "VLAN"}, []map[string]string{
+					NewExcelSheet("dvPort", []string{"Port", "Switch", "VLAN", "VI SDK UUID"}, []map[string]string{
 						{"Port": "shared", "Switch": "dvs-1", "VLAN": "10-20,30-40"},
 						{"Port": "shared", "Switch": "dvs-2", "VLAN": "300"},
 						{"Port": "management", "Switch": "dvs-1", "VLAN": "100"},
@@ -633,10 +633,24 @@ var _ = Describe("Network topology", func() {
 						{"Port": "blank-standard", "Switch": "same-switch", "VLAN": "70"},
 					}),
 				)
+				// Port sheets carry their own UUID, independently of vInfo.
+				for _, sheet := range sheets[2:] {
+					for _, row := range sheet.Rows {
+						row["VI SDK UUID"] = "vc-ports"
+					}
+				}
 			}
 			result, err := parser.IngestRvTools(ctx, createTestExcel(GinkgoTB(), sheets...))
 			Expect(err).To(Succeed())
 			Expect(result.IsValid()).To(BeTrue(), "%+v", result.Errors)
+			if withPorts {
+				for table, want := range map[string]int{"vport": 8, "dvport": 9} {
+					var count int
+					err := parser.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table+` WHERE "VI SDK UUID" = 'vc-ports'`).Scan(&count)
+					Expect(err).To(Succeed())
+					Expect(count).To(Equal(want), "%s must retain the source vCenter UUID", table)
+				}
+			}
 			got, err := parser.VMs(ctx, Filters{}, Options{})
 			Expect(err).To(Succeed())
 			Expect(got).To(HaveLen(2))
@@ -766,6 +780,10 @@ var _ = Describe("Network topology", func() {
 			Expect(err).To(Succeed())
 			result, err := parser.IngestSqlite(ctx, sqlitePath)
 			Expect(err).To(Succeed())
+			var portCount int
+			err = parser.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM dvport WHERE "VI SDK UUID" = 'vc-1'`).Scan(&portCount)
+			Expect(err).To(Succeed())
+			Expect(portCount).To(Equal(2), "distributed ports must retain the source vCenter UUID")
 			if hostNetwork == "missing-host" {
 				Expect(result.Errors).To(HaveLen(1))
 				Expect(result.Errors[0].Code).To(Equal(CodeMissingCluster))
