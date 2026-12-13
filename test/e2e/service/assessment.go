@@ -273,8 +273,7 @@ func (s *plannerService) RemoveAssessment(id uuid.UUID) error {
 	}
 	defer func() { _ = res.Body.Close() }()
 
-	// Spec returns 200 with Assessment body
-	if res.StatusCode != http.StatusOK {
+	if res.StatusCode != http.StatusNoContent {
 		b, _ := io.ReadAll(res.Body)
 		return fmt.Errorf("failed to delete assessment. status: %d, body: %s", res.StatusCode, strings.TrimSpace(string(b)))
 	}
