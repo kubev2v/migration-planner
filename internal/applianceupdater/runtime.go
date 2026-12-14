@@ -147,6 +147,30 @@ func (h *Host) Remove(ctx context.Context, name string) error {
 	return nil
 }
 
+// UpgradeNames lists the temporary upgrade names currently in image storage.
+func (h *Host) UpgradeNames(ctx context.Context) ([]string, error) {
+	ctx, close, err := h.connectPodman(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer close()
+	list, err := images.List(ctx, new(images.ListOptions).WithFilters(map[string][]string{
+		"reference": {upgradeNamePrefix + "*"},
+	}))
+	if err != nil {
+		return nil, fmt.Errorf("list upgrade image names: %w", err)
+	}
+	var names []string
+	for _, record := range list {
+		for _, name := range record.Names {
+			if strings.HasPrefix(name, upgradeNamePrefix) {
+				names = append(names, name)
+			}
+		}
+	}
+	return names, nil
+}
+
 func (h *Host) Stop(ctx context.Context) error {
 	if _, err := h.command(ctx, "systemctl", "--user", "stop", "planner-agent.service"); err != nil {
 		return err

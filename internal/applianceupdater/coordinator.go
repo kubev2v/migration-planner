@@ -31,13 +31,14 @@ func (c *Coordinator) Update(ctx context.Context) error {
 	if err != nil {
 		return c.suspendUpdates(ctx, errors.Join(err, c.Runtime.Stop(ctx)))
 	}
+	// Reclaim leftover storage before loading more; an unreported attempt
+	// keeps every name its recovery may still need.
+	c.reclaimAll(ctx, attempt)
 	if attempt != nil && !attempt.Reported {
 		if err := c.recoverAttempt(ctx, attempt); err != nil {
 			return c.suspendUpdates(ctx, err)
 		}
 	}
-	// Reclaim storage from a previously resolved attempt before loading more.
-	c.reclaim(ctx, attempt)
 	archives, err := filepath.Glob(filepath.Join(c.State.Root, "*.tar"))
 	if err != nil {
 		return err
@@ -65,8 +66,10 @@ func (c *Coordinator) Recover(ctx context.Context) error {
 	if err != nil {
 		return c.suspendUpdates(ctx, errors.Join(err, c.Runtime.Stop(ctx)))
 	}
+	// Reclaim leftover storage before recovery; an unreported attempt keeps
+	// every name its recovery may still need.
+	c.reclaimAll(ctx, attempt)
 	if attempt == nil || attempt.Reported {
-		c.reclaim(ctx, attempt)
 		return nil
 	}
 	if err := c.recoverAttempt(ctx, attempt); err != nil {

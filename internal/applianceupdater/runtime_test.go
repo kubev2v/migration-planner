@@ -27,6 +27,7 @@ type podmanAPI struct {
 	specs          []specgen.SpecGenerator
 	removed        []string
 	inventory      []map[string]any
+	images         []map[string]any
 	inspection     map[string]any
 	inspectFailure bool
 	output         string
@@ -93,6 +94,16 @@ func testPodman(t *testing.T, config Config, api *podmanAPI) *Host {
 				return
 			}
 			respond(api.inspection)
+		case path == "/images/json":
+			respond(api.images)
+		case path == "/images/remove":
+			if r.URL.Query().Get("ignore") != "true" || r.URL.Query().Get("force") == "true" {
+				t.Error("image removal must tolerate absence and never force")
+			}
+			if got := r.URL.Query()["images"]; len(got) != 1 || got[0] == "" {
+				t.Error("image removal must name exactly one image")
+			}
+			respond(map[string]any{})
 		case strings.HasPrefix(path, "/images/") && strings.HasSuffix(path, "/json"):
 			respond(map[string]any{"Id": newImage.ID, "Digest": newImage.Digest, "Labels": map[string]string{"org.opencontainers.image.version": newImage.Version, "io.kubev2v.oma.min-upgrade-version": newImage.MinUpgradeVersion}})
 		case strings.HasSuffix(path, "/tag"):
@@ -384,6 +395,22 @@ func TestPinUsesPodmanImageTagAPI(t *testing.T) {
 	c, _ := fixture(t)
 	h := testPodman(t, c.Config, &podmanAPI{})
 	if err := h.Pin(context.Background(), newImage, "localhost/appliance:candidate"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRemoveAndUpgradeNamesUsePodmanImageAPI(t *testing.T) {
+	c, _ := fixture(t)
+	api := &podmanAPI{images: []map[string]any{{
+		"Id":    newImage.ID,
+		"Names": []string{attemptName("load", "stale"), "localhost/appliance:latest"},
+	}}}
+	h := testPodman(t, c.Config, api)
+	names, err := h.UpgradeNames(context.Background())
+	if err != nil || len(names) != 1 || names[0] != attemptName("load", "stale") {
+		t.Fatalf("incorrect upgrade names: %+v %v", names, err)
+	}
+	if err := h.Remove(context.Background(), attemptName("load", "stale")); err != nil {
 		t.Fatal(err)
 	}
 }
