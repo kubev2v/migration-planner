@@ -2,7 +2,7 @@ name: PR Welcome
 
 on:
   pull_request_target:
-    types: [opened, ready_for_review]
+    types: [opened, ready_for_review, edited, synchronize, reopened]
   issue_comment:
     types: [edited]
 
@@ -11,6 +11,10 @@ jobs:
     uses: kubev2v/migration-planner-workflows/.github/workflows/pr-welcome.yml@main
     with:
       skip-authors: '["red-hat-konflux[bot]","dependabot[bot]","migration-planner-sync[bot]"]'
+    secrets:
+      JIRA_CLOUD_ID: ${{ secrets.JIRA_CLOUD_ID }}
+      JIRA_CLIENT_ID: ${{ secrets.JIRA_CLIENT_ID }}
+      JIRA_CLIENT_SECRET: ${{ secrets.JIRA_CLIENT_SECRET }}
     permissions:
       pull-requests: write
       issues: write
