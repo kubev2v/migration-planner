@@ -28,7 +28,7 @@ require (
 	github.com/oapi-codegen/runtime v1.8.0
 	github.com/onsi/ginkgo/v2 v2.35.0
 	github.com/onsi/gomega v1.45.0
-	github.com/open-policy-agent/opa v1.23.0
+	github.com/open-policy-agent/opa v1.23.2
 	github.com/opencontainers/runtime-spec v1.3.0
 	github.com/openshift/api v0.0.0-20261209220216-4ba1742dd493
 	github.com/openshift/assisted-image-service v0.0.0-20261125122807-482fd1b758ac
