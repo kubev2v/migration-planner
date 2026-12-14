@@ -60,7 +60,7 @@ func (c *Coordinator) finishAttempt(ctx context.Context, attempt *Journal) error
 	if err := c.State.Save(*attempt); err != nil {
 		return err
 	}
-	c.reclaim(ctx, attempt)
+	c.reclaimAll(ctx, attempt)
 	return nil
 }
 

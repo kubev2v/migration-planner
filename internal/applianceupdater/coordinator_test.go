@@ -18,6 +18,7 @@ var newImage = Image{ID: "sha256:" + strings.Repeat("b", 64), Digest: "sha256:ne
 type testHost struct {
 	c                   *Coordinator
 	log                 []string
+	names               map[string]bool
 	selected, running   Image
 	stopped             bool
 	fail                string
@@ -53,9 +54,13 @@ func (h *testHost) Inspect(_ context.Context, _ string) (Image, error) {
 }
 func (h *testHost) Load(_ context.Context, _, tag string) (Image, error) {
 	h.log = append(h.log, "load "+tag)
+	h.names[tag] = true
 	return newImage, nil
 }
-func (h *testHost) Pin(_ context.Context, _ Image, _ string) error { return nil }
+func (h *testHost) Pin(_ context.Context, _ Image, tag string) error {
+	h.names[tag] = true
+	return nil
+}
 func (h *testHost) CheckExtensions(_ context.Context, image Image) error {
 	h.log = append(h.log, "extensions "+image.Version)
 	h.extensionChecks++
@@ -139,7 +144,16 @@ func (h *testHost) Remove(_ context.Context, name string) error {
 	if h.fail == "remove-image" {
 		return errors.New("image removal failed")
 	}
+	delete(h.names, name)
 	return nil
+}
+func (h *testHost) UpgradeNames(_ context.Context) ([]string, error) {
+	var names []string
+	for name := range h.names {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names, nil
 }
 func (h *testHost) Migrate(ctx context.Context, j Journal, operation string) error {
 	h.log = append(h.log, operation)
@@ -186,7 +200,7 @@ func fixture(t *testing.T) (*Coordinator, *testHost) {
 	t.Helper()
 	folder := t.TempDir()
 	cfg := Config{DataDir: folder, ImageTag: "localhost/appliance:latest", EnvironmentFile: filepath.Join(folder, "upgrade.env"), CommandSeconds: 5}
-	h := &testHost{selected: oldImage, running: oldImage}
+	h := &testHost{selected: oldImage, running: oldImage, names: map[string]bool{}}
 	c, err := New(cfg, h)
 	if err != nil {
 		t.Fatal(err)
@@ -1044,5 +1058,50 @@ func TestRejectedUploadReclaimsLoadedImage(t *testing.T) {
 		return strings.HasPrefix(entry, "remove localhost/oma-upgrade-load:")
 	}) {
 		t.Fatalf("loaded image retained: %v", h.log)
+	}
+}
+
+func TestLeftoverUpgradeNamesAreScannedWhileRecoveryImagesAreKept(t *testing.T) {
+	for _, trigger := range []string{"update", "recover"} {
+		t.Run(trigger, func(t *testing.T) {
+			c, h := fixture(t)
+			lock, err := c.State.Lock()
+			if err != nil {
+				t.Fatal(err)
+			}
+			j := Journal{Version: 1, AttemptID: "current", Archive: "new.tar", Previous: oldImage, Candidate: newImage}
+			if err := c.savePhase(&j, "applying"); err != nil {
+				t.Fatal(err)
+			}
+			_ = lock.Close()
+			for _, kind := range []string{"load", "previous", "candidate"} {
+				h.names[attemptName(kind, "current")] = true
+				h.names[attemptName(kind, "leftover")] = true
+			}
+			h.names[attemptName("load", "-invalid")] = true
+			h.names["localhost/oma-upgrade-unknown:x"] = true
+			// Recovery fails, but the scan has already run.
+			h.fail = "verify"
+			if trigger == "update" {
+				if err := c.Update(context.Background()); err == nil {
+					t.Fatal("failed recovery accepted")
+				}
+			} else {
+				if err := c.Recover(context.Background()); err == nil {
+					t.Fatal("failed recovery accepted")
+				}
+			}
+			for _, kind := range []string{"load", "previous", "candidate"} {
+				if !h.names[attemptName(kind, "current")] {
+					t.Fatalf("unresolved attempt lost its %s name: %v", kind, h.log)
+				}
+				if h.names[attemptName(kind, "leftover")] {
+					t.Fatalf("leftover %s name retained: %v", kind, h.log)
+				}
+			}
+			if !h.names[attemptName("load", "-invalid")] || !h.names["localhost/oma-upgrade-unknown:x"] {
+				t.Fatalf("unrecognized name removed: %v", h.log)
+			}
+		})
 	}
 }
