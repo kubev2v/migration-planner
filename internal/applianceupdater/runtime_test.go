@@ -28,6 +28,7 @@ type podmanAPI struct {
 	removed        []string
 	inventory      []map[string]any
 	images         []map[string]any
+	removeFailure  bool
 	inspection     map[string]any
 	inspectFailure bool
 	output         string
@@ -102,6 +103,10 @@ func testPodman(t *testing.T, config Config, api *podmanAPI) *Host {
 			}
 			if got := r.URL.Query()["images"]; len(got) != 1 || got[0] == "" {
 				t.Error("image removal must name exactly one image")
+			}
+			if api.removeFailure {
+				http.Error(w, `{"message":"image used by a container"}`, 500)
+				return
 			}
 			respond(map[string]any{})
 		case strings.HasPrefix(path, "/images/") && strings.HasSuffix(path, "/json"):
@@ -403,14 +408,18 @@ func TestRemoveAndUpgradeNamesUsePodmanImageAPI(t *testing.T) {
 	c, _ := fixture(t)
 	api := &podmanAPI{images: []map[string]any{{
 		"Id":    newImage.ID,
-		"Names": []string{attemptName("load", "stale"), "localhost/appliance:latest"},
+		"Names": []string{attemptName("load", strings.Repeat("d", 32)), "localhost/appliance:latest"},
 	}}}
 	h := testPodman(t, c.Config, api)
 	names, err := h.UpgradeNames(context.Background())
-	if err != nil || len(names) != 1 || names[0] != attemptName("load", "stale") {
+	if err != nil || len(names) != 1 || names[0] != attemptName("load", strings.Repeat("d", 32)) {
 		t.Fatalf("incorrect upgrade names: %+v %v", names, err)
 	}
-	if err := h.Remove(context.Background(), attemptName("load", "stale")); err != nil {
+	if err := h.Remove(context.Background(), attemptName("load", strings.Repeat("d", 32))); err != nil {
 		t.Fatal(err)
+	}
+	api.removeFailure = true
+	if err := h.Remove(context.Background(), attemptName("load", strings.Repeat("d", 32))); err == nil || !strings.Contains(err.Error(), "remove image name") {
+		t.Fatalf("removal error lost: %v", err)
 	}
 }

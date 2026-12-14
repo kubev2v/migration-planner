@@ -2,6 +2,7 @@ package applianceupdater
 
 import (
 	"context"
+	"regexp"
 	"strings"
 
 	"go.uber.org/zap"
@@ -9,6 +10,10 @@ import (
 
 // upgradeNamePrefix matches every temporary name an attempt pins in image storage.
 const upgradeNamePrefix = "localhost/oma-upgrade-"
+
+// applyArchive only ever generates 32 hex characters, so names in other
+// formats were not created by this package and stay with their creator.
+var generatedAttemptID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // attemptName builds the temporary local names an attempt pins in image storage.
 func attemptName(kind, id string) string {
@@ -31,7 +36,7 @@ func parseUpgradeName(name string) (kind, id string, ok bool) {
 	default:
 		return "", "", false
 	}
-	if !attemptID.MatchString(id) {
+	if !generatedAttemptID.MatchString(id) {
 		return "", "", false
 	}
 	return kind, id, true
