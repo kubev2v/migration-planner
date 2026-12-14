@@ -1069,17 +1069,19 @@ func TestLeftoverUpgradeNamesAreScannedWhileRecoveryImagesAreKept(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			j := Journal{Version: 1, AttemptID: "current", Archive: "new.tar", Previous: oldImage, Candidate: newImage}
+			current := strings.Repeat("a", 32)
+			leftover := strings.Repeat("b", 32)
+			j := Journal{Version: 1, AttemptID: current, Archive: "new.tar", Previous: oldImage, Candidate: newImage}
 			if err := c.savePhase(&j, "applying"); err != nil {
 				t.Fatal(err)
 			}
 			_ = lock.Close()
 			for _, kind := range []string{"load", "previous", "candidate"} {
-				h.names[attemptName(kind, "current")] = true
-				h.names[attemptName(kind, "leftover")] = true
+				h.names[attemptName(kind, current)] = true
+				h.names[attemptName(kind, leftover)] = true
 			}
-			h.names[attemptName("load", "-invalid")] = true
-			h.names["localhost/oma-upgrade-unknown:x"] = true
+			h.names[attemptName("load", "operator")] = true
+			h.names["localhost/oma-upgrade-unknown:"+strings.Repeat("c", 32)] = true
 			// Recovery fails, but the scan has already run.
 			h.fail = "verify"
 			if trigger == "update" {
@@ -1092,14 +1094,14 @@ func TestLeftoverUpgradeNamesAreScannedWhileRecoveryImagesAreKept(t *testing.T) 
 				}
 			}
 			for _, kind := range []string{"load", "previous", "candidate"} {
-				if !h.names[attemptName(kind, "current")] {
+				if !h.names[attemptName(kind, current)] {
 					t.Fatalf("unresolved attempt lost its %s name: %v", kind, h.log)
 				}
-				if h.names[attemptName(kind, "leftover")] {
+				if h.names[attemptName(kind, leftover)] {
 					t.Fatalf("leftover %s name retained: %v", kind, h.log)
 				}
 			}
-			if !h.names[attemptName("load", "-invalid")] || !h.names["localhost/oma-upgrade-unknown:x"] {
+			if !h.names[attemptName("load", "operator")] || !h.names["localhost/oma-upgrade-unknown:"+strings.Repeat("c", 32)] {
 				t.Fatalf("unrecognized name removed: %v", h.log)
 			}
 		})
