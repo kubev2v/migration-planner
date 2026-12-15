@@ -316,6 +316,26 @@ var _ = Describe("InventoryToV2API", func() {
 			Expect(result.Data.Vms.PowerStates).NotTo(BeNil(), "inventory collections must be normalized")
 		})
 	}
+
+	It("maps totals from the inventory to the API response", func() {
+		totalClusters := 3
+		data := mappers.InventoryToV2API(model2.AssessmentInventory{
+			VCenterID: "vc-id",
+			Inventory: model2.Inventory{
+				Vcenter: &model2.InventoryData{
+					Infra: model2.Infra{TotalClusters: &totalClusters},
+				},
+			},
+		})
+
+		raw, err := json.Marshal(data)
+		Expect(err).NotTo(HaveOccurred())
+
+		var result api.InventoryV2
+		Expect(json.Unmarshal(raw, &result)).To(Succeed())
+		Expect(result.Data.Infra.TotalDatacenters).To(HaveValue(Equal(1)))
+		Expect(result.Data.Infra.TotalClusters).To(HaveValue(Equal(3)))
+	})
 })
 
 var _ = Describe("AssessmentToV2API", func() {

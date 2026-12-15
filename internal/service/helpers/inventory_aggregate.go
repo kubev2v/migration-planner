@@ -24,6 +24,7 @@ func Aggregate(inventories []model.AssessmentInventory) (model.Inventory, error)
 	}
 
 	aggregated := AggregateInventoryData(dataSlice)
+	aggregated.Infra.TotalClusters = aggregateNbClusters(inventories)
 	result.Vcenter = &aggregated
 	if aggregated.Vcenter != nil {
 		result.VcenterId = aggregated.Vcenter.Id
@@ -199,6 +200,14 @@ func aggregateClustersPerDatacenter(inventories []model.InventoryData) []int {
 		return nil
 	}
 	return result
+}
+
+func aggregateNbClusters(inventories []model.AssessmentInventory) *int {
+	totalClusters := 0
+	for _, inventory := range inventories {
+		totalClusters += len(inventory.Inventory.Clusters)
+	}
+	return &totalClusters
 }
 
 func aggregateCPUOverCommitment(inventories []model.InventoryData, totalAllocated int) *float64 {

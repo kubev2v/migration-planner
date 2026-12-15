@@ -3050,7 +3050,7 @@ components:
           type: integer
         totalClusters:
           type: integer
-          deprecated: true
+          description: Total number of clusters in the inventory
         clustersPerDatacenter:
           type: array
           items:

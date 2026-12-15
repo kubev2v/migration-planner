@@ -167,7 +167,10 @@ var _ = Describe("Aggregate", func() {
 	It("aggregates V2 assessment inventories", func() {
 		inv1 := mustMarshal(svcmodel.Inventory{
 			VcenterId: "vc-1",
-			Clusters:  map[string]svcmodel.InventoryData{},
+			Clusters: map[string]svcmodel.InventoryData{
+				"cluster-1": {},
+				"cluster-2": {},
+			},
 			Vcenter: &svcmodel.InventoryData{
 				Vcenter: &svcmodel.VCenter{Id: "vc-1"},
 				Vms:     svcmodel.VMs{Total: 3, CpuCores: svcmodel.VMResourceBreakdown{Total: 4}},
@@ -176,7 +179,9 @@ var _ = Describe("Aggregate", func() {
 		})
 		inv2 := mustMarshal(svcmodel.Inventory{
 			VcenterId: "vc-1",
-			Clusters:  map[string]svcmodel.InventoryData{},
+			Clusters: map[string]svcmodel.InventoryData{
+				"cluster-3": {},
+			},
 			Vcenter: &svcmodel.InventoryData{
 				Vcenter: &svcmodel.VCenter{Id: "vc-1"},
 				Vms:     svcmodel.VMs{Total: 5, CpuCores: svcmodel.VMResourceBreakdown{Total: 8}},
@@ -201,6 +206,7 @@ var _ = Describe("Aggregate", func() {
 		Expect(got.Vcenter.Vms.Total).To(Equal(8))
 		Expect(got.Vcenter.Vms.CpuCores.Total).To(Equal(12))
 		Expect(got.Vcenter.Infra.TotalHosts).To(Equal(3))
+		Expect(got.Vcenter.Infra.TotalClusters).To(HaveValue(Equal(3)))
 		Expect(got.Vcenter.Infra.Datastores).To(HaveLen(2))
 		Expect(got.Vcenter.Infra.Networks).To(HaveLen(2))
 	})

@@ -1076,7 +1076,8 @@ type Infra struct {
 
 	// StandaloneHostsDetected Whether any hosts run without vCenter cluster management (not part of any cluster)
 	StandaloneHostsDetected *bool `json:"standaloneHostsDetected,omitempty"`
-	// Deprecated:
+
+	// TotalClusters Total number of clusters in the inventory
 	TotalClusters    *int `json:"totalClusters,omitempty"`
 	TotalDatacenters *int `json:"totalDatacenters,omitempty"`
 	TotalHosts       int  `json:"totalHosts"`

@@ -89,6 +89,7 @@ func infraToAPI(i svcmodel.Infra) api.Infra {
 		MemoryOverCommitment:    i.MemoryOverCommitment,
 		StandaloneHostsDetected: i.StandaloneHostsDetected,
 		TotalDatacenters:        i.TotalDatacenters,
+		TotalClusters:           i.TotalClusters,
 		TotalHosts:              i.TotalHosts,
 		VmsPerHostAverage:       i.VmsPerHostAverage,
 	}
