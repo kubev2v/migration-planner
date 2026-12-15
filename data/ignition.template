@@ -364,6 +364,7 @@ storage:
           AGENT_AUTHENTICATION_ENABLED=true
           AGENT_AUTHENTICATION_JWT_FILEPATH=/app/jwt.json
           AGENT_OPA_POLICIES_FOLDER=/app/policies
+          AGENT_APPLIANCE_RULES=/app/appliance-rules.json
           AGENT_SOURCE_ID={{.SourceID}}
           AGENT_DATA_FOLDER=/var/lib/agent
           AGENT_CONSOLE_URL={{.PlannerService}}
