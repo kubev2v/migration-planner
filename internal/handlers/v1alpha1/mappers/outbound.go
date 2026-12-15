@@ -300,6 +300,7 @@ func sharingToApi(s *svcmodel.Sharing) *api.AssessmentSharing {
 func AssessmentToV2API(assessment *svcmodel.Assessment) api.AssessmentV2 {
 	vcenters := make([]api.SubResource, 0, len(assessment.SubsetInventories))
 	var subsets []api.AssessmentSubsetInventory
+	var totalClusters int
 	apiAssessment := api.AssessmentV2{
 		Id:         &assessment.ID,
 		Name:       &assessment.Name,
@@ -319,11 +320,14 @@ func AssessmentToV2API(assessment *svcmodel.Assessment) api.AssessmentV2 {
 					Filename:  inv.Name,
 				})
 			}
+			totalClusters += len(inv.Inventory.Clusters)
 		}
 	default:
 		vcenters = append(vcenters, api.SubResource{
 			Id: assessment.MainInventory.VCenterID,
 		})
+
+		totalClusters += len(assessment.MainInventory.Inventory.Clusters)
 
 		for _, inv := range assessment.SubsetInventories {
 			subsets = append(subsets, api.AssessmentSubsetInventory{
@@ -340,6 +344,7 @@ func AssessmentToV2API(assessment *svcmodel.Assessment) api.AssessmentV2 {
 	apiAssessment.Vcenters = vcenters
 	apiAssessment.Data = InventoryToV2API(assessment.MainInventory)
 	apiAssessment.Files = &files
+	apiAssessment.TotalClusters = &totalClusters
 
 	if len(subsets) > 0 {
 		apiAssessment.GroupsInventories = &subsets
