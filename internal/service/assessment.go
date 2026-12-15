@@ -30,6 +30,7 @@ type AssessmentServicer interface {
 	ShareAssessment(ctx context.Context, id uuid.UUID) error
 	UnshareAssessment(ctx context.Context, id uuid.UUID) error
 	AggregateInventories(ctx context.Context, assessmentID uuid.UUID, clusterIDs ...uuid.UUID) (svcmodel.AssessmentInventory, error)
+	AssessmentTransactionServicer
 }
 
 const (
@@ -39,18 +40,20 @@ const (
 )
 
 type AssessmentService struct {
+	*AssessmentTransactionService
 	store        store.Store
 	opaValidator *opa.Validator
 	accountsSvc  *AccountsService
 	logger       *log.StructuredLogger
 }
 
-func NewAssessmentService(store store.Store, opaValidator *opa.Validator, accountsSvc *AccountsService) *AssessmentService {
+func NewAssessmentService(store store.Store, opaValidator *opa.Validator, accountsSvc *AccountsService) AssessmentServicer {
 	return &AssessmentService{
-		store:        store,
-		opaValidator: opaValidator,
-		accountsSvc:  accountsSvc,
-		logger:       log.NewDebugLogger("assessment_service"),
+		AssessmentTransactionService: NewAssessmentTransactionService(store),
+		store:                        store,
+		opaValidator:                 opaValidator,
+		accountsSvc:                  accountsSvc,
+		logger:                       log.NewDebugLogger("assessment_service"),
 	}
 }
 
@@ -81,6 +84,9 @@ func (as *AssessmentService) ListAssessments(ctx context.Context, filter *Assess
 	}
 	if filter.NameLike != "" {
 		storeFilter = storeFilter.WithNameLike(filter.NameLike)
+	}
+	if filter.Name != "" {
+		storeFilter = storeFilter.WithName(filter.Name).WithOrgID(user.Organization).WithUsername(user.Username)
 	}
 
 	assessments, err := as.store.Assessment().List(ctx, storeFilter)
@@ -494,11 +500,167 @@ func (as *AssessmentService) UnshareAssessment(ctx context.Context, id uuid.UUID
 	return nil
 }
 
+func (as *AssessmentService) CreateTransaction(ctx context.Context, form mappers.TransactionCreateForm) (svcmodel.AssessmentTransaction, error) {
+	switch svcmodel.AssessmentOperation(form.Operation) {
+	case svcmodel.AssessmentCreate:
+		filter := store.NewAssessmentQueryFilter().WithName(form.AssessmentName).
+			WithOrgID(form.OrgID).WithUsername(form.Username)
+		existing, err := as.store.Assessment().List(ctx, filter)
+		if err != nil {
+			return svcmodel.AssessmentTransaction{}, fmt.Errorf("error listing old assessments: %w", err)
+		}
+		if len(existing) > 0 {
+			return svcmodel.AssessmentTransaction{}, NewErrAssessmentDuplicateName(form.AssessmentName)
+		}
+	case svcmodel.AssessmentUpdate:
+		if _, err := as.GetAssessment(ctx, form.AssessmentID); err != nil {
+			return svcmodel.AssessmentTransaction{}, err
+		}
+	default:
+		return svcmodel.AssessmentTransaction{}, fmt.Errorf("invalid operation type: %s", form.Operation)
+	}
+
+	return as.AssessmentTransactionService.CreateTransaction(ctx, form)
+}
+
+func (as *AssessmentService) CommitTransaction(ctx context.Context, assessmentID, transactionID uuid.UUID) error {
+	tracer := log.NewDebugLogger("assessment_transaction_service").WithContext(ctx).Operation("commit_assessment_transaction").
+		WithUUID("assessment_id", assessmentID).
+		WithUUID("transaction_id", transactionID).
+		Build()
+
+	transaction, err := as.GetTransaction(ctx, assessmentID, transactionID)
+	if err != nil {
+		return err
+	}
+
+	if len(transaction.Inventories) == 0 {
+		return NewErrInvalidRequest("cannot commit empty transaction")
+	}
+
+	// Publish the assessment and delete the draft in the same DB transaction.
+	txCtx, err := as.store.NewTransactionContext(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to create transaction: %w", err)
+	}
+	defer func() {
+		_, _ = store.Rollback(txCtx)
+	}()
+
+	switch transaction.Operation {
+	case svcmodel.AssessmentCreate:
+		filter := store.NewAssessmentQueryFilter().WithName(transaction.AssessmentName).
+			WithOrgID(transaction.OrgID).WithUsername(transaction.Username)
+		existing, err := as.store.Assessment().List(txCtx, filter)
+		if err != nil {
+			return fmt.Errorf("error listing old assessments: %w", err)
+		}
+		if len(existing) > 0 {
+			return NewErrAssessmentDuplicateName(transaction.AssessmentName)
+		}
+
+		aggregated, err := helpers.Aggregate(transaction.Inventories)
+		if err != nil {
+			return fmt.Errorf("failed to aggregate inventories: %w", err)
+		}
+
+		mainInv := svcmodel.NewAssessmentInventory(uuid.New(), transaction.AssessmentID, transaction.AssessmentName, svcmodel.InventoryVersionV2, false, aggregated)
+
+		createForm := mappers.AssessmentCreateForm{
+			ID:                transaction.AssessmentID,
+			Name:              transaction.AssessmentName,
+			OrgID:             transaction.OrgID,
+			Username:          transaction.Username,
+			SourceType:        SourceTypeRvtools,
+			MainInventory:     mainInv,
+			SubsetInventories: transaction.Inventories,
+		}
+
+		if transaction.OwnerFirstName != "" {
+			createForm.OwnerFirstName = &transaction.OwnerFirstName
+		}
+		if transaction.OwnerLastName != "" {
+			createForm.OwnerLastName = &transaction.OwnerLastName
+		}
+
+		svcCtx := auth.NewTokenContext(txCtx, auth.User{
+			Username:     transaction.Username,
+			Organization: transaction.OrgID,
+		})
+		if _, err := as.CreateAssessment(svcCtx, createForm); err != nil {
+			return err
+		}
+
+	case svcmodel.AssessmentUpdate:
+		// Add the new files as subset inventories to the existing assessment. If a subset
+		// with the same vCenter ID already exists, update it in place. Then re-aggregate
+		// all subsets into the main inventory (is_subset=false) and persist everything
+		// in a single transaction.
+		// Assessment itself is updated to update the "update_at" field.
+		assessment, err := as.store.Assessment().Get(txCtx, transaction.AssessmentID)
+		if err != nil {
+			return fmt.Errorf("failed to get assessment: %w", err)
+		}
+
+		for i := range transaction.Inventories {
+			newInv := &transaction.Inventories[i]
+			for _, existing := range assessment.SubsetInventories {
+				if existing.IsSubset && existing.VCenterID == newInv.VCenterID {
+					newInv.ID = existing.ID
+					break
+				}
+			}
+		}
+
+		if err := as.store.Assessment().UpsertInventories(txCtx, transaction.Inventories...); err != nil {
+			return fmt.Errorf("failed to upsert inventories: %w", err)
+		}
+
+		svcCtx := auth.NewTokenContext(txCtx, auth.User{
+			Username:     transaction.Username,
+			Organization: transaction.OrgID,
+		})
+
+		mainInv, err := as.AggregateInventories(svcCtx, transaction.AssessmentID)
+		if err != nil {
+			return fmt.Errorf("failed to aggregate inventories: %w", err)
+		}
+
+		if err := as.store.Assessment().UpsertInventories(txCtx, mainInv); err != nil {
+			return fmt.Errorf("failed to upsert inventories: %w", err)
+		}
+
+		if _, err := as.store.Assessment().Update(txCtx, transaction.AssessmentID, &assessment.Name, nil); err != nil {
+			return fmt.Errorf("failed to update assessment: %w", err)
+		}
+
+	default:
+		return fmt.Errorf("invalid operation type: %s", transaction.Operation)
+	}
+
+	if err := as.deleteTransaction(txCtx, transactionID); err != nil {
+		tracer.Error(err).WithString("step", "delete_transaction").WithUUID("transaction_id", transactionID).Log()
+		return err
+	}
+
+	if _, err := store.Commit(txCtx); err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
+	}
+
+	tracer.Step("assessment_published").
+		WithUUID("transaction_id", transactionID).
+		WithInt("inventory_count", len(transaction.Inventories)).
+		Log()
+	tracer.Success().WithUUID("transaction_id", transactionID).Log()
+	return nil
+}
+
 // AssessmentFilter represents filtering options for listing assessments
 type AssessmentFilter struct {
 	Source   string
 	SourceID string
 	NameLike string
+	Name     string
 	IDs      []uuid.UUID
 	Limit    int
 	Offset   int
@@ -525,6 +687,11 @@ func (f *AssessmentFilter) WithSourceID(sourceID string) *AssessmentFilter {
 
 func (f *AssessmentFilter) WithNameLike(pattern string) *AssessmentFilter {
 	f.NameLike = pattern
+	return f
+}
+
+func (f *AssessmentFilter) WithName(name string) *AssessmentFilter {
+	f.Name = name
 	return f
 }
 

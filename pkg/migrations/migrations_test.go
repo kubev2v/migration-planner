@@ -91,6 +91,8 @@ var _ = Describe("migrations", Ordered, func() {
 
 		AfterEach(func() {
 			gormdb.Exec("DROP TABLE IF EXISTS assessment_inventories;")
+			gormdb.Exec("DROP TABLE IF EXISTS assessment_transaction_inventory;")
+			gormdb.Exec("DROP TABLE IF EXISTS assessment_transaction;")
 			gormdb.Exec("DROP TABLE IF EXISTS source_subset_inventories;")
 			gormdb.Exec("DROP TABLE IF EXISTS assessment_subset_inventories;")
 			gormdb.Exec("DROP TABLE IF EXISTS relations;")

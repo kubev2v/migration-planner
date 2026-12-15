@@ -19,6 +19,8 @@ import (
 	"github.com/kubev2v/migration-planner/pkg/opa"
 )
 
+const assessmentTransactionsMaintenanceQueue = "assessment-transactions-maintenance"
+
 type Client struct {
 	RiverClient *river.Client[pgx.Tx]
 	Pool        *pgxpool.Pool
@@ -26,19 +28,32 @@ type Client struct {
 	Worker      *RVToolsWorker
 }
 
-func NewClient(pool *pgxpool.Pool, s store.Store, assessmentSvc service.AssessmentServicer, opaValidator *opa.Validator) (*Client, error) {
-	worker := NewRVToolsWorker(s, assessmentSvc, opaValidator)
+type deleteExpiredTransactionsArgs struct{}
+
+func NewClient(pool *pgxpool.Pool, s store.Store, transactionSvc service.AssessmentTransactionServicer, opaValidator *opa.Validator) (*Client, error) {
+	worker := NewRVToolsWorker(s, transactionSvc, opaValidator)
 
 	workers := river.NewWorkers()
 	river.AddWorker(workers, worker)
+	river.AddWorker(workers, &deleteExpiredTransactionsWorker{transactions: s.Transaction()})
 
 	queue := podQueueName()
 
 	riverClient, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues: map[string]river.QueueConfig{
-			queue: {MaxWorkers: 5, FetchPollInterval: 1 * time.Second},
+			queue:                                  {MaxWorkers: 5, FetchPollInterval: time.Second},
+			assessmentTransactionsMaintenanceQueue: {MaxWorkers: 1},
 		},
 		Workers: workers,
+		PeriodicJobs: []*river.PeriodicJob{
+			river.NewPeriodicJob(
+				river.PeriodicInterval(time.Minute),
+				func() (river.JobArgs, *river.InsertOpts) {
+					return deleteExpiredTransactionsArgs{}, &river.InsertOpts{Queue: assessmentTransactionsMaintenanceQueue}
+				},
+				&river.PeriodicJobOpts{RunOnStart: true},
+			),
+		},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("creating river client: %w", err)
@@ -104,4 +119,17 @@ func CreatePgxPool(ctx context.Context, cfg *config.Config) (*pgxpool.Pool, erro
 	}
 
 	return pool, nil
+}
+
+func (deleteExpiredTransactionsArgs) Kind() string {
+	return "delete_expired_assessment_transactions"
+}
+
+type deleteExpiredTransactionsWorker struct {
+	river.WorkerDefaults[deleteExpiredTransactionsArgs]
+	transactions store.AssessmentTransaction
+}
+
+func (w *deleteExpiredTransactionsWorker) Work(ctx context.Context, _ *river.Job[deleteExpiredTransactionsArgs]) error {
+	return w.transactions.DeleteExpired(ctx)
 }
