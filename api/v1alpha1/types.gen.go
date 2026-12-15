@@ -413,7 +413,10 @@ type AssessmentV2 struct {
 	Id                *openapi_types.UUID          `json:"id,omitempty"`
 	Name              *string                      `json:"name,omitempty"`
 	SourceType        SourceType                   `json:"sourceType"`
-	Vcenters          []SubResource                `json:"vcenters"`
+
+	// TotalClusters total number of clusters composing this assessment
+	TotalClusters *int          `json:"totalClusters,omitempty"`
+	Vcenters      []SubResource `json:"vcenters"`
 }
 
 // AssessmentV2Summary defines model for AssessmentV2Summary.

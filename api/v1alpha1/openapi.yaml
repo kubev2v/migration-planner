@@ -3686,6 +3686,9 @@ components:
           description: Uploaded RVTools files. Empty for non-RVTools assessments or when no filenames were saved.
           items:
             $ref: "#/components/schemas/AssessmentRvtoolsFile"
+        totalClusters:
+          type: integer
+          description: total number of clusters composing this assessment
       required:
         - sourceType
         - data
