@@ -18,6 +18,7 @@ import (
 	"github.com/kubev2v/migration-planner/internal/image"
 	"github.com/kubev2v/migration-planner/internal/service"
 	"github.com/kubev2v/migration-planner/internal/store"
+	"github.com/kubev2v/migration-planner/pkg/version"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"gorm.io/gorm"
@@ -124,5 +125,98 @@ var _ = Describe("agent image by token", Ordered, func() {
 		resp, err = h.GetImageByToken(ctx, server.GetImageByTokenRequestObject{Token: token, Name: image.AppliancePathName})
 		Expect(err).To(BeNil())
 		Expect(reflect.TypeOf(resp).String()).To(Equal(reflect.TypeOf(server.GetImageByToken404JSONResponse{}).String()))
+	})
+
+	Context("download tracking", func() {
+		var (
+			sourceID uuid.UUID
+			h        *handlers.ImageHandler
+			token    string
+			path     string
+		)
+
+		BeforeEach(func() {
+			savedVersion := version.Get().AgentVersionName
+			version.SetAgentVersionName("")
+			DeferCleanup(func() { version.SetAgentVersionName(savedVersion) })
+
+			cfg, err := config.New()
+			Expect(err).NotTo(HaveOccurred())
+			oldIsoPath := cfg.Service.IsoPath
+			DeferCleanup(func() { cfg.Service.IsoPath = oldIsoPath })
+			dir := GinkgoT().TempDir()
+			cfg.Service.IsoPath = filepath.Join(dir, "agent.iso")
+			Expect(os.WriteFile(filepath.Join(dir, image.AgentImageTarName), []byte("fake-oci-archive"), 0o644)).To(Succeed())
+
+			sourceID = uuid.New()
+			Expect(gormdb.Exec(fmt.Sprintf(insertSourceWithUsernameStm, sourceID, "admin", "admin")).Error).NotTo(HaveOccurred())
+			Expect(gormdb.Exec("INSERT INTO image_infras (source_id) VALUES (?)", sourceID).Error).NotTo(HaveOccurred())
+			downloadURL, _, err := service.NewSourceService(s, nil).GetSourceDownloadURL(context.Background(), sourceID, image.AppliancePathName)
+			Expect(err).NotTo(HaveOccurred())
+			parsed, err := url.Parse(downloadURL)
+			Expect(err).NotTo(HaveOccurred())
+			path = parsed.Path
+			token = strings.Split(path, "/")[5]
+			h = handlers.NewImageHandler(s, cfg)
+		})
+
+		expectDownloaded := func(expected bool) {
+			source, err := s.Source().Get(context.Background(), sourceID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(source.ImageInfra.OVADownloaded).To(Equal(expected))
+			Expect(source.ImageInfra.AgentVersion).To(BeNil())
+		}
+
+		It("does not record URL generation or HEAD requests as downloads", func() {
+			expectDownloaded(false)
+			resp, err := h.HeadImageByToken(context.Background(), server.HeadImageByTokenRequestObject{Token: token, Name: image.AppliancePathName})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(resp).To(BeAssignableToTypeOf(server.HeadImageByToken200Response{}))
+			expectDownloaded(false)
+		})
+
+		DescribeTable("does not count container image updates as OVA downloads", func(headers map[string]string, status int, downloaded bool) {
+			if downloaded {
+				Expect(s.ImageInfra().MarkOVADownloaded(context.Background(), sourceID.String())).To(Succeed())
+			}
+			version.SetAgentVersionName("v0.33.0")
+			w := httptest.NewRecorder()
+			r := httptest.NewRequest(http.MethodGet, path, nil)
+			for key, value := range headers {
+				r.Header.Set(key, value)
+			}
+			ctx := context.WithValue(context.Background(), image.ResponseWriterKey, w)
+			ctx = context.WithValue(ctx, image.RequestKey, r)
+			resp, err := h.GetImageByToken(ctx, server.GetImageByTokenRequestObject{Token: token, Name: image.AppliancePathName})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(resp).To(BeNil())
+			Expect(w.Code).To(Equal(status))
+			source, err := s.Source().Get(context.Background(), sourceID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(source.ImageInfra.OVADownloaded).To(Equal(downloaded))
+			Expect(source.ImageInfra.AgentVersion).NotTo(BeNil())
+			Expect(*source.ImageInfra.AgentVersion).To(Equal("v0.33.0"))
+		},
+			Entry("full content leaves pending unchanged", nil, http.StatusOK, false),
+			Entry("partial content leaves pending unchanged", map[string]string{"Range": "bytes=0-3"}, http.StatusPartialContent, false),
+			Entry("full content preserves a previous OVA download", nil, http.StatusOK, true),
+			Entry("partial content preserves a previous OVA download", map[string]string{"Range": "bytes=0-3"}, http.StatusPartialContent, true),
+			Entry("invalid range", map[string]string{"Range": "bytes=1000-"}, http.StatusRequestedRangeNotSatisfiable, false),
+			Entry("cached content", map[string]string{"If-None-Match": "*"}, http.StatusNotModified, false),
+			Entry("failed precondition", map[string]string{"If-Match": "\"other-image\""}, http.StatusPreconditionFailed, false),
+		)
+
+		It("does not record failed OVA generation as a download", func() {
+			GinkgoT().Setenv("MIGRATION_PLANNER_ISO_PATH", filepath.Join(GinkgoT().TempDir(), "missing.iso"))
+			Expect(s.ImageInfra().UpdateAgentToken(context.Background(), sourceID.String(), "test-token")).To(Succeed())
+			w := httptest.NewRecorder()
+			r := httptest.NewRequest(http.MethodGet, path, nil)
+			ctx := context.WithValue(context.Background(), image.ResponseWriterKey, w)
+			ctx = context.WithValue(ctx, image.RequestKey, r)
+			resp, err := h.GetImageByToken(ctx, server.GetImageByTokenRequestObject{Token: token, Name: "test.ova"})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(resp).To(BeAssignableToTypeOf(server.GetImageByToken500JSONResponse{}))
+			expectDownloaded(false)
+		})
 	})
 })
