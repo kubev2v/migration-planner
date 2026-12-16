@@ -53,7 +53,8 @@ CREATE TABLE IF NOT EXISTS vinfo (
     "OsDiskComplexity" INTEGER DEFAULT 0,
     "migration_excluded" BOOLEAN DEFAULT false,
     "labels" VARCHAR DEFAULT '[]',
-    "guest_apps" VARCHAR DEFAULT '[]'
+    "guest_apps" VARCHAR DEFAULT '[]',
+    nested_hv BOOLEAN
 );
 
 CREATE TABLE IF NOT EXISTS vm_metadata (
@@ -206,6 +207,7 @@ ALTER TABLE vhost ADD COLUMN IF NOT EXISTS "Serial Number" VARCHAR;
 -- The RDM host-LUN resolution reads the running host's explicit identity;
 -- writable collections from before this column existed must become queryable.
 ALTER TABLE vinfo ADD COLUMN IF NOT EXISTS "Host ID" VARCHAR;
+ALTER TABLE vinfo ADD COLUMN IF NOT EXISTS nested_hv BOOLEAN;
 
 CREATE TABLE IF NOT EXISTS vdatastore (
     "Hosts" VARCHAR,

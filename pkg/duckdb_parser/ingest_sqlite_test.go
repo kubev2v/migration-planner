@@ -76,7 +76,7 @@ func createTestSQLite(t testing.TB, instanceUUID string, clusters []sqliteCluste
 			FaultToleranceEnabled INTEGER, CpuCount INTEGER, MemoryMB INTEGER,
 			GuestName VARCHAR, GuestNameFromVmwareTools VARCHAR, HostName VARCHAR,
 			IpAddress VARCHAR, StorageUsed BIGINT, IsTemplate INTEGER,
-			ChangeTrackingEnabled INTEGER, DiskEnableUuid INTEGER,
+			ChangeTrackingEnabled INTEGER, DiskEnableUuid INTEGER, NestedHVEnabled INTEGER DEFAULT 0,
 			Disks VARCHAR, NICs VARCHAR,
 			CpuHotAddEnabled INTEGER, CpuHotRemoveEnabled INTEGER, CoresPerSocket INTEGER,
 			MemoryHotAddEnabled INTEGER, BalloonedMemory INTEGER,
