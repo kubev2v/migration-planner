@@ -35,7 +35,7 @@ INSERT INTO vinfo (
     "Template", "CBT", "EnableUUID",
     "Datacenter", "Cluster", "HW version",
     "Total disk capacity MiB", "Provisioned MiB", "Resource pool", "VI SDK UUID",
-    "migration_excluded", "labels", "guest_apps"
+    "migration_excluded", "labels", "guest_apps", nested_hv
 )
 SELECT
     v.ID,
@@ -71,7 +71,8 @@ SELECT
     about.InstanceUuid,
     false,
     '[]',
-    COALESCE(v.GuestApps, '[]')
+    COALESCE(v.GuestApps, '[]'),
+    v.NestedHVEnabled
 FROM src.VM v
 LEFT JOIN src.Host h ON v.Host = h.ID
 LEFT JOIN src.Cluster c ON h.Cluster = c.ID
