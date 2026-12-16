@@ -127,6 +127,31 @@ var _ = Describe("image infra store", Ordered, func() {
 	})
 
 	Context("update", func() {
+		It("records downloads idempotently and preserves them when saving stale infrastructure", func() {
+			ctx := context.Background()
+			sourceID := uuid.New()
+			_, err := s.Source().Create(ctx, model.Source{ID: sourceID, Username: "admin", OrgID: "org"})
+			Expect(err).NotTo(HaveOccurred())
+			infra, err := s.ImageInfra().Create(ctx, model.ImageInfra{SourceID: sourceID})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(infra.OVADownloaded).To(BeFalse())
+
+			Expect(s.ImageInfra().MarkOVADownloaded(ctx, sourceID.String())).To(Succeed())
+			Expect(s.ImageInfra().MarkOVADownloaded(ctx, sourceID.String())).To(Succeed())
+			infra.HttpProxyUrl = "http://proxy.example.com"
+			_, err = s.ImageInfra().Update(ctx, *infra)
+			Expect(err).NotTo(HaveOccurred())
+
+			source, err := s.Source().Get(ctx, sourceID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(source.ImageInfra.OVADownloaded).To(BeTrue())
+			Expect(source.ImageInfra.HttpProxyUrl).To(Equal(infra.HttpProxyUrl))
+		})
+
+		It("reports missing image infrastructure when recording a download", func() {
+			Expect(s.ImageInfra().MarkOVADownloaded(context.Background(), uuid.NewString())).To(MatchError(store.ErrRecordNotFound))
+		})
+
 		It("successfully updates an existing image infra", func() {
 			sourceID := uuid.New()
 			// create source

@@ -58,6 +58,39 @@ var _ = Describe("AssessmentToV2API", func() {
 })
 
 var _ = Describe("SourceToApi", func() {
+	DescribeTable("maps download status independently of agent and inventory state", func(downloaded bool, updateType string, agentStatus string, expected api.SourceOvaDownloadStatus) {
+		source := model.Source{
+			ImageInfra: model.ImageInfra{OVADownloaded: downloaded},
+			UpdateType: updateType,
+			Agents:     []model.Agent{{Status: agentStatus, Version: "v0.33.0"}},
+		}
+		result, err := mappers.SourceToApi(source)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.OvaDownloadStatus).To(Equal(expected))
+		body, err := json.Marshal(result)
+		Expect(err).NotTo(HaveOccurred())
+		var response map[string]any
+		Expect(json.Unmarshal(body, &response)).To(Succeed())
+		Expect(response).To(HaveKeyWithValue("ovaDownloadStatus", string(expected)))
+	},
+		Entry("pending", false, "auto", "", api.DownloadPending),
+		Entry("downloaded", true, "auto", "", api.OvaDownloaded),
+		Entry("agent report does not imply a download", false, "auto", "up-to-date", api.DownloadPending),
+		Entry("disconnection does not reset a download", true, "auto", "not-connected", api.OvaDownloaded),
+		Entry("manual upload does not imply a download", false, "manual", "", api.DownloadPending),
+		Entry("manual upload does not reset a download", true, "manual", "", api.OvaDownloaded),
+	)
+
+	It("includes download status for sources without agents in list responses", func() {
+		result := mappers.SourceListToApi(model.SourceList{
+			{ImageInfra: model.ImageInfra{OVADownloaded: false}},
+			{ImageInfra: model.ImageInfra{OVADownloaded: true}},
+		})
+		Expect(result).To(HaveLen(2))
+		Expect(result[0].OvaDownloadStatus).To(Equal(api.DownloadPending))
+		Expect(result[1].OvaDownloadStatus).To(Equal(api.OvaDownloaded))
+	})
+
 	It("maps UpdateType when set", func() {
 		source := model.Source{
 			ID:         uuid.New(),
