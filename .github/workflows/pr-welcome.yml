@@ -8,6 +8,13 @@ on:
 
 jobs:
   welcome:
+    if: >-
+      (github.event_name == 'pull_request_target'
+        && (github.event.action != 'edited' || github.event.changes.title || github.event.changes.body))
+      || (github.event_name == 'issue_comment'
+        && github.event.issue.pull_request
+        && github.event.comment.user.login == 'github-actions[bot]'
+        && contains(github.event.comment.body, '<!-- pr-welcome-bot -->'))
     uses: kubev2v/migration-planner-workflows/.github/workflows/pr-welcome.yml@main
     with:
       skip-authors: '["red-hat-konflux[bot]","dependabot[bot]","migration-planner-sync[bot]"]'
