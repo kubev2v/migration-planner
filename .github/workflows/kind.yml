@@ -5,6 +5,7 @@ on:
   push:
     branches: [main, stable]
   pull_request:
+    types: [opened, synchronize, reopened]
     branches: [main, stable]
   merge_group:
     types: [checks_requested]
@@ -12,6 +13,10 @@ on:
 permissions:
   contents: read
   pull-requests: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # Path filtering lives here (not on on.pull_request.paths) so this workflow
