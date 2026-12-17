@@ -990,7 +990,7 @@ var _ = Describe("assessment v2 handler with database", Ordered, func() {
 			Expect(count).To(Equal(1))
 		})
 
-		It("successfully updates assessment created from agent sourceType and creates new inventory", func() {
+		It("renames an agent assessment without creating a new inventory", func() {
 			// Create a source first
 			sourceID := uuid.New()
 			tx := gormdb.Exec(fmt.Sprintf(insertSourceWithUsernameStm, sourceID.String(), "admin", "admin"))
@@ -1031,11 +1031,10 @@ var _ = Describe("assessment v2 handler with database", Ordered, func() {
 
 			assessment := resp.(server.UpdateAssessmentV2200JSONResponse)
 			Expect(assessment.Name).To(HaveValue(Equal("updated-agent-name")))
-			// Verify the update added a new inventory entry (2 total: initial + update)
 			var count int
 			tx = gormdb.Raw("SELECT COUNT(*) FROM assessment_inventories WHERE assessment_id = ?", assessmentID.String()).Scan(&count)
 			Expect(tx.Error).To(BeNil())
-			Expect(count).To(Equal(2))
+			Expect(count).To(Equal(1))
 		})
 	})
 
