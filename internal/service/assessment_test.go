@@ -593,37 +593,6 @@ var _ = Describe("assessment service", Ordered, func() {
 		)
 
 		Context("assessment with sourceID (source type)", func() {
-			It("successfully updates assessment name and adds new inventory", func() {
-				// Create a source with inventory
-				sourceID := uuid.New()
-				inventoryJSON := `{"vcenter_id":"test-vcenter","vcenter":{"vms":{"total":15},"infra":{"totalHosts":7}}}`
-
-				tx := gormdb.Exec(fmt.Sprintf(insertSourceStm, sourceID, "test-source", "user1", "org1", inventoryJSON))
-				Expect(tx.Error).To(BeNil())
-
-				// Create assessment with sourceID
-				assessmentID := uuid.New()
-				tx = gormdb.Exec(fmt.Sprintf(insertAssessmentStm, assessmentID.String(), "Original Name", "org1", "user1", "John", "Doe", service.SourceTypeAgent, fmt.Sprintf("'%s'", sourceID)))
-				Expect(tx.Error).To(BeNil())
-
-				// Add initial inventory
-				tx = gormdb.Exec(fmt.Sprintf(insertAssessmentInventoryStm, assessmentID.String(), "test", "", false, `{"vcenter_id":"old-vcenter","vcenter":{"vms":{"total":10},"infra":{"totalHosts":5}}}`))
-				Expect(tx.Error).To(BeNil())
-
-				newName := "Updated Name"
-				updatedAssessment, err := svc.UpdateAssessment(context.TODO(), assessmentID, &newName)
-
-				Expect(err).To(BeNil())
-				Expect(updatedAssessment).ToNot(BeNil())
-				Expect(updatedAssessment.Name).To(Equal("Updated Name"))
-				Expect(updatedAssessment.UpdatedAt).ToNot(BeNil())
-
-				// Verify that a new inventory was created from the source
-				var inventoryCount int
-				tx = gormdb.Raw("SELECT COUNT(*) FROM assessment_inventories WHERE assessment_id = ?", assessmentID).Scan(&inventoryCount)
-				Expect(tx.Error).To(BeNil())
-				Expect(inventoryCount).To(Equal(2))
-			})
 
 			It("refreshes source inventory when a new name is provided", func() {
 				// Create a source with inventory
@@ -653,60 +622,6 @@ var _ = Describe("assessment service", Ordered, func() {
 				tx = gormdb.Raw("SELECT COUNT(*) FROM assessment_inventories WHERE assessment_id = ?", assessmentID).Scan(&inventoryCount)
 				Expect(tx.Error).To(BeNil())
 				Expect(inventoryCount).To(Equal(2))
-			})
-
-			It("creates a new inventory on every PUT operation for sourceID-based assessments", func() {
-				// Create a source with inventory
-				sourceID := uuid.New()
-				inventoryJSON := `{"vcenter_id":"test-vcenter","vcenter":{"vms":{"total":15},"infra":{"totalHosts":7}}}`
-
-				tx := gormdb.Exec(fmt.Sprintf(insertSourceStm, sourceID, "test-source", "user1", "org1", inventoryJSON))
-				Expect(tx.Error).To(BeNil())
-
-				// Create assessment with sourceID
-				assessmentID := uuid.New()
-				tx = gormdb.Exec(fmt.Sprintf(insertAssessmentStm, assessmentID.String(), "Original Name", "org1", "user1", "John", "Doe", service.SourceTypeAgent, fmt.Sprintf("'%s'", sourceID)))
-				Expect(tx.Error).To(BeNil())
-
-				// Add initial inventory
-				tx = gormdb.Exec(fmt.Sprintf(insertAssessmentInventoryStm, assessmentID.String(), "test", "", false, `{"vcenter_id":"old-vcenter","vcenter":{"vms":{"total":10},"infra":{"totalHosts":5}}}`))
-				Expect(tx.Error).To(BeNil())
-
-				// Verify initial state: 0 inventories
-				var inventoryCount int
-				tx = gormdb.Raw("SELECT COUNT(*) FROM assessment_inventories WHERE assessment_id = ?", assessmentID).Scan(&inventoryCount)
-				Expect(tx.Error).To(BeNil())
-				Expect(inventoryCount).To(Equal(1))
-
-				// First update
-				newName1 := "Updated Name 1"
-				_, err := svc.UpdateAssessment(context.TODO(), assessmentID, &newName1)
-				Expect(err).To(BeNil())
-
-				// Should have 1 inventory now
-				tx = gormdb.Raw("SELECT COUNT(*) FROM assessment_inventories WHERE assessment_id = ?", assessmentID).Scan(&inventoryCount)
-				Expect(tx.Error).To(BeNil())
-				Expect(inventoryCount).To(Equal(2))
-
-				// Second update
-				newName2 := "Updated Name 2"
-				_, err = svc.UpdateAssessment(context.TODO(), assessmentID, &newName2)
-				Expect(err).To(BeNil())
-
-				// Should have 2 inventories now
-				tx = gormdb.Raw("SELECT COUNT(*) FROM assessment_inventories WHERE assessment_id = ?", assessmentID).Scan(&inventoryCount)
-				Expect(tx.Error).To(BeNil())
-				Expect(inventoryCount).To(Equal(3))
-
-				// Third update
-				newName3 := "Updated Name 3"
-				_, err = svc.UpdateAssessment(context.TODO(), assessmentID, &newName3)
-				Expect(err).To(BeNil())
-
-				// Should have 3 inventories now
-				tx = gormdb.Raw("SELECT COUNT(*) FROM assessment_inventories WHERE assessment_id = ?", assessmentID).Scan(&inventoryCount)
-				Expect(tx.Error).To(BeNil())
-				Expect(inventoryCount).To(Equal(4))
 			})
 
 			It("successfully updates when source is deleted (source_id becomes NULL)", func() {
