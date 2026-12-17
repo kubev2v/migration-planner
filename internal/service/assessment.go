@@ -261,66 +261,17 @@ func (as *AssessmentService) UpdateAssessment(ctx context.Context, id uuid.UUID,
 		WithStringPtr("new_name", name).
 		Build()
 
-	ctx, err := as.store.NewTransactionContext(ctx)
-	if err != nil {
+	if _, err := as.GetAssessment(ctx, id); err != nil {
 		return nil, err
-	}
-	defer func() {
-		_, _ = store.Rollback(ctx)
-	}()
-
-	assessment, err := as.store.Assessment().Get(ctx, id)
-	if err != nil {
-		if errors.Is(err, store.ErrRecordNotFound) {
-			return nil, NewErrAssessmentNotFound(id)
-		}
-		return nil, fmt.Errorf("failed to get assessment: %w", err)
-	}
-
-	tracer.Step("assessment_exists").WithString("current_name", assessment.Name).WithBool("has_source_id", assessment.SourceID != nil).Log()
-
-	if assessment.SourceID != nil {
-		tracer.Step("updating_with_new_inventory").WithUUIDPtr("source_id", assessment.SourceID).Log()
-		source, err := as.store.Source().Get(ctx, *assessment.SourceID)
-		if err != nil {
-			return nil, err
-		}
-		tracer.Step("source_retrieved").WithUUID("source_id", source.ID).Log()
-
-		var inventories []svcmodel.AssessmentInventory
-		if source.Inventory != nil {
-			inv, err := mappers.AssessmentInventoryFromJSON(uuid.New(), assessment.ID, assessment.Name, true, source.Inventory)
-			if err != nil {
-				return nil, fmt.Errorf("failed to read source inventory: %w", err)
-			}
-			inventories = append(inventories, inv)
-		}
-
-		if _, err := as.store.Assessment().Update(ctx, id, name, inventories); err != nil {
-			if errors.Is(err, store.ErrDuplicateKey) {
-				return nil, NewErrAssessmentDuplicateName(assessment.Name)
-			}
-			return nil, fmt.Errorf("failed to update assessment: %w", err)
-		}
-
-		if _, err := store.Commit(ctx); err != nil {
-			return nil, err
-		}
-
-		tracer.Success().WithString("update_type", "with_new_inventory").Log()
-		return as.GetAssessment(ctx, id)
 	}
 
 	tracer.Step("updating_name_only").Log()
-	if _, err = as.store.Assessment().Update(ctx, id, name, nil); err != nil {
+
+	if _, err := as.store.Assessment().Update(ctx, id, name, nil); err != nil {
 		if errors.Is(err, store.ErrDuplicateKey) {
-			return nil, NewErrAssessmentDuplicateName(assessment.Name)
+			return nil, NewErrAssessmentDuplicateName(*name)
 		}
 		return nil, fmt.Errorf("failed to update assessment: %w", err)
-	}
-
-	if _, err := store.Commit(ctx); err != nil {
-		return nil, err
 	}
 
 	tracer.Success().WithString("update_type", "name_only").Log()
