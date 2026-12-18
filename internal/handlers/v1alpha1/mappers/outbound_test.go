@@ -29,6 +29,22 @@ func TestMappers(t *testing.T) {
 	RunSpecs(t, "Mappers Suite")
 }
 
+var _ = Describe("AssessmentV2 source type mapping", func() {
+	It("reports inventory for agent assessments with manually uploaded source inventory", func() {
+		result := mappers.AssessmentSummaryToApi(model2.AssessmentSummary{
+			SourceType: service.SourceTypeAgent,
+		}, string(api.SourceUpdateTypeManual))
+		Expect(result.SourceType).To(Equal(api.SourceTypeInventory))
+	})
+
+	It("reports source for agent assessments with auto-collected inventory", func() {
+		result := mappers.AssessmentSummaryToApi(model2.AssessmentSummary{
+			SourceType: service.SourceTypeAgent,
+		}, string(api.SourceUpdateTypeAuto))
+		Expect(result.SourceType).To(Equal(api.SourceTypeSource))
+	})
+})
+
 var _ = Describe("AssessmentToV2API", func() {
 	DescribeTable("exposes the assessment UUID and name", func(sourceType string) {
 		assessmentID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
@@ -42,7 +58,7 @@ var _ = Describe("AssessmentToV2API", func() {
 				VCenterID: vcenterID,
 			},
 		}
-		result := mappers.AssessmentToV2API(&assessment)
+		result := mappers.AssessmentToV2API(&assessment, "")
 		body, err := json.Marshal(result)
 		Expect(err).NotTo(HaveOccurred())
 		var response map[string]any
@@ -341,7 +357,7 @@ var _ = Describe("AssessmentToV2API", func() {
 			{VCenterID: unnamed, IsSubset: true},
 		}
 
-		result := mappers.AssessmentToV2API(assessment)
+		result := mappers.AssessmentToV2API(assessment, "")
 		Expect(result.Files).NotTo(BeNil())
 		Expect(*result.Files).To(ConsistOf(
 			api.AssessmentRvtoolsFile{VcenterId: first, Filename: "same.xlsx"},
@@ -359,7 +375,7 @@ var _ = Describe("AssessmentToV2API", func() {
 		assessment.SourceType = sourceType
 		assessment.SubsetInventories = subsets
 
-		result := mappers.AssessmentToV2API(assessment)
+		result := mappers.AssessmentToV2API(assessment, "")
 		Expect(result.Files).NotTo(BeNil())
 		Expect(*result.Files).To(BeEmpty())
 		encoded, err := json.Marshal(result)
@@ -423,7 +439,7 @@ var _ = Describe("Inventory collection time", func() {
 			Inventories: []model.AssessmentInventory{main, group},
 		})
 		Expect(err).NotTo(HaveOccurred())
-		assessmentApi := mappers.AssessmentToV2API(&domainAssessment)
+		assessmentApi := mappers.AssessmentToV2API(&domainAssessment, "")
 		Expect(assessmentApi.Data.CreatedAt).To(HaveValue(BeTemporally("==", storedAt)))
 		Expect(assessmentApi.Data.CollectionTime).To(Equal(&want))
 		Expect(domainAssessment.SubsetInventories).To(HaveLen(1))
