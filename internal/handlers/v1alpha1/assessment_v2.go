@@ -7,15 +7,46 @@ import (
 	"io"
 	"os"
 
+	"github.com/google/uuid"
 	api "github.com/kubev2v/migration-planner/api/v1alpha1"
 	"github.com/kubev2v/migration-planner/internal/api/server"
 	"github.com/kubev2v/migration-planner/internal/auth"
 	"github.com/kubev2v/migration-planner/internal/handlers/v1alpha1/mappers"
 	"github.com/kubev2v/migration-planner/internal/handlers/validator"
+	svcmodel "github.com/kubev2v/migration-planner/internal/model"
 	"github.com/kubev2v/migration-planner/internal/service"
 	"github.com/kubev2v/migration-planner/internal/store/model"
 	"github.com/kubev2v/migration-planner/pkg/log"
 )
+
+func (h *ServiceHandler) sourceUpdateTypeForAgentAssessment(ctx context.Context, storedSourceType string, sourceID *uuid.UUID) string {
+	if storedSourceType != service.SourceTypeAgent || sourceID == nil {
+		return ""
+	}
+	source, err := h.sourceSrv.GetSource(ctx, *sourceID)
+	if err != nil {
+		return ""
+	}
+	return source.UpdateType
+}
+
+func (h *ServiceHandler) sourceUpdateTypesForSummaries(ctx context.Context, summaries []svcmodel.AssessmentSummary) map[uuid.UUID]string {
+	bySourceID := make(map[uuid.UUID]string)
+	for _, summary := range summaries {
+		if summary.SourceType != service.SourceTypeAgent || summary.SourceID == nil {
+			continue
+		}
+		if _, cached := bySourceID[*summary.SourceID]; cached {
+			continue
+		}
+		source, err := h.sourceSrv.GetSource(ctx, *summary.SourceID)
+		if err != nil {
+			continue
+		}
+		bySourceID[*summary.SourceID] = source.UpdateType
+	}
+	return bySourceID
+}
 
 // (POST /api/v1/assessments)
 func (h *ServiceHandler) CreateAssessment(ctx context.Context, request server.CreateAssessmentRequestObject) (server.CreateAssessmentResponseObject, error) {
@@ -84,7 +115,8 @@ func (h *ServiceHandler) CreateAssessment(ctx context.Context, request server.Cr
 		WithString("source_type", assessment.SourceType).
 		Log()
 
-	return server.CreateAssessment201JSONResponse(mappers.AssessmentToV2API(assessment)), nil
+	sourceUpdateType := h.sourceUpdateTypeForAgentAssessment(ctx, assessment.SourceType, assessment.SourceID)
+	return server.CreateAssessment201JSONResponse(mappers.AssessmentToV2API(assessment, sourceUpdateType)), nil
 }
 
 // CreateRVToolsAssessmentV2 (POST /api/v2/assessments/rvtools)
@@ -340,9 +372,14 @@ func (h *ServiceHandler) ListAssessmentsV2(ctx context.Context, request server.L
 		return server.ListAssessmentsV2500JSONResponse{Message: fmt.Sprintf("failed to list assessments: %v", err)}, nil
 	}
 
+	sourceUpdateTypes := h.sourceUpdateTypesForSummaries(ctx, assessments)
 	response := make([]api.AssessmentV2Summary, len(assessments))
 	for i, assessment := range assessments {
-		response[i] = mappers.AssessmentSummaryToApi(assessment)
+		sourceUpdateType := ""
+		if assessment.SourceID != nil {
+			sourceUpdateType = sourceUpdateTypes[*assessment.SourceID]
+		}
+		response[i] = mappers.AssessmentSummaryToApi(assessment, sourceUpdateType)
 	}
 	return server.ListAssessmentsV2200JSONResponse(response), nil
 }
@@ -386,7 +423,8 @@ func (h *ServiceHandler) UpdateAssessmentV2(ctx context.Context, request server.
 		WithString("source_type", updatedAssessment.SourceType).
 		Log()
 
-	return server.UpdateAssessmentV2200JSONResponse(mappers.AssessmentToV2API(updatedAssessment)), nil
+	sourceUpdateType := h.sourceUpdateTypeForAgentAssessment(ctx, updatedAssessment.SourceType, updatedAssessment.SourceID)
+	return server.UpdateAssessmentV2200JSONResponse(mappers.AssessmentToV2API(updatedAssessment, sourceUpdateType)), nil
 }
 
 // GetAssessmentV2 (GET /api/v2/assessments/{id})
@@ -410,7 +448,8 @@ func (h *ServiceHandler) GetAssessmentV2(ctx context.Context, request server.Get
 		}
 	}
 
-	return server.GetAssessmentV2200JSONResponse(mappers.AssessmentToV2API(assessment)), nil
+	sourceUpdateType := h.sourceUpdateTypeForAgentAssessment(ctx, assessment.SourceType, assessment.SourceID)
+	return server.GetAssessmentV2200JSONResponse(mappers.AssessmentToV2API(assessment, sourceUpdateType)), nil
 }
 
 // GetVcenter (GET /api/v2/assessments/{id}/vcenters/{vid})

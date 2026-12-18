@@ -267,6 +267,17 @@ func sourceTypeToApi(t string) api.SourceType {
 	}
 }
 
+const sourceUpdateTypeManual = string(api.SourceUpdateTypeManual)
+
+// assessmentV2SourceTypeToApi maps the stored assessment source_type to v2 API SourceType.
+// Agent-backed assessments whose linked source has manually uploaded inventory are reported as inventory.
+func assessmentV2SourceTypeToApi(storedSourceType string, sourceUpdateType string) api.SourceType {
+	if storedSourceType == service.SourceTypeAgent && sourceUpdateType == sourceUpdateTypeManual {
+		return api.SourceTypeInventory
+	}
+	return sourceTypeToApi(storedSourceType)
+}
+
 func AgentToApi(a model.Agent) api.Agent {
 	return api.Agent{
 		Id:            a.ID,
@@ -297,14 +308,14 @@ func sharingToApi(s *svcmodel.Sharing) *api.AssessmentSharing {
 	return &sharing
 }
 
-func AssessmentToV2API(assessment *svcmodel.Assessment) api.AssessmentV2 {
+func AssessmentToV2API(assessment *svcmodel.Assessment, sourceUpdateType string) api.AssessmentV2 {
 	vcenters := make([]api.SubResource, 0, len(assessment.SubsetInventories))
 	var subsets []api.AssessmentSubsetInventory
 	var totalClusters int
 	apiAssessment := api.AssessmentV2{
 		Id:         &assessment.ID,
 		Name:       &assessment.Name,
-		SourceType: sourceTypeToApi(assessment.SourceType),
+		SourceType: assessmentV2SourceTypeToApi(assessment.SourceType, sourceUpdateType),
 	}
 
 	files := make([]api.AssessmentRvtoolsFile, 0, len(assessment.SubsetInventories))
@@ -353,7 +364,7 @@ func AssessmentToV2API(assessment *svcmodel.Assessment) api.AssessmentV2 {
 	return apiAssessment
 }
 
-func AssessmentSummaryToApi(a svcmodel.AssessmentSummary) api.AssessmentV2Summary {
+func AssessmentSummaryToApi(a svcmodel.AssessmentSummary, sourceUpdateType string) api.AssessmentV2Summary {
 	result := api.AssessmentV2Summary{
 		Id:             a.ID,
 		Name:           a.Name,
@@ -363,7 +374,7 @@ func AssessmentSummaryToApi(a svcmodel.AssessmentSummary) api.AssessmentV2Summar
 		SourceId:       a.SourceID,
 	}
 
-	result.SourceType = sourceTypeToApi(a.SourceType)
+	result.SourceType = assessmentV2SourceTypeToApi(a.SourceType, sourceUpdateType)
 	result.VmsCount = a.VMsCount
 	result.HostsCount = a.HostsCount
 	result.NetworksCount = a.NetworksCount
