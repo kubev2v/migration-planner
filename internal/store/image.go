@@ -12,6 +12,7 @@ type ImageInfra interface {
 	Update(ctx context.Context, imageInfra model.ImageInfra) (*model.ImageInfra, error)
 	UpdateAgentVersion(ctx context.Context, sourceID string, agentVersion string) error
 	UpdateAgentToken(ctx context.Context, sourceID string, agentToken string) error
+	MarkOVADownloaded(ctx context.Context, sourceID string) error
 }
 
 type ImageInfraStore struct {
@@ -31,8 +32,8 @@ func (i *ImageInfraStore) Create(ctx context.Context, image model.ImageInfra) (*
 }
 
 func (i *ImageInfraStore) Update(ctx context.Context, image model.ImageInfra) (*model.ImageInfra, error) {
-	// Exclude agent_version and agent_token to prevent overwriting concurrent updates
-	if err := i.getDB(ctx).WithContext(ctx).Omit("agent_version", "agent_token").Save(&image).Error; err != nil {
+	// Preserve fields updated independently by downloads and token provisioning.
+	if err := i.getDB(ctx).WithContext(ctx).Omit("agent_version", "agent_token", "ova_downloaded").Save(&image).Error; err != nil {
 		return nil, err
 	}
 	return &image, nil
@@ -72,6 +73,20 @@ func (i *ImageInfraStore) UpdateAgentToken(ctx context.Context, sourceID string,
 		return ErrRecordNotFound
 	}
 
+	return nil
+}
+
+func (i *ImageInfraStore) MarkOVADownloaded(ctx context.Context, sourceID string) error {
+	result := i.getDB(ctx).WithContext(ctx).
+		Model(&model.ImageInfra{}).
+		Where("source_id = ?", sourceID).
+		Update("ova_downloaded", true)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrRecordNotFound
+	}
 	return nil
 }
 

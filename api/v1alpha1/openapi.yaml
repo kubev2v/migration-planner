@@ -2515,6 +2515,10 @@ components:
     Source:
       type: object
       properties:
+        ovaDownloadStatus:
+          type: string
+          enum: [download-pending, ova-downloaded]
+          description: Whether an OVA download has been recorded. Container image downloads for updates do not affect this status. ova-downloaded means OVA content was served, not that the client saved the complete file.
         id:
           type: string
           format: uuid
@@ -2567,6 +2571,7 @@ components:
         - createdAt
         - updatedAt
         - onPremises
+        - ovaDownloadStatus
 
     SourceType:
       type: string

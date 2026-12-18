@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/golang-jwt/jwt/v4"
 	"github.com/google/uuid"
 	"github.com/kubev2v/migration-event-streamer/pkg/events"
@@ -76,6 +77,17 @@ func (h *ImageHandler) serveAgentImage(ctx context.Context, writer http.Response
 
 	// ServeAgentImageTar already wrote the response.
 	return nil, nil
+}
+
+func (h *ImageHandler) recordOVADownload(source *model.Source, response middleware.WrapResponseWriter) {
+	if response.Status() != http.StatusOK && response.Status() != http.StatusPartialContent {
+		return
+	}
+	persistCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := h.store.ImageInfra().MarkOVADownloaded(persistCtx, source.ID.String()); err != nil {
+		zap.S().Named("image_service").Warnw("failed to record OVA download", "error", err, "source_id", source.ID)
+	}
 }
 
 // stampAgentVersion records the version of the agent embedded in the served
@@ -158,7 +170,9 @@ func (h *ImageHandler) GetImageByToken(ctx context.Context, req imageServer.GetI
 	writer.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, req.Name))
 
 	// http.ServeContent handles Range requests, Content-Length, Last-Modified, etc.
-	http.ServeContent(writer, httpReq, req.Name, modTime, reader)
+	response := middleware.NewWrapResponseWriter(writer, httpReq.ProtoMajor)
+	http.ServeContent(response, httpReq, req.Name, modTime, reader)
+	h.recordOVADownload(source, response)
 
 	downloadURLID, err := image.DownloadURLID(req.Token)
 	if err == nil {

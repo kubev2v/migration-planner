@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"strings"
 
 	"github.com/kubev2v/migration-planner/internal/config"
 	"github.com/kubev2v/migration-planner/internal/store"
+	"github.com/kubev2v/migration-planner/internal/util"
 	"github.com/kubev2v/migration-planner/pkg/migrations"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -31,6 +33,47 @@ var _ = Describe("migrations", Ordered, func() {
 
 	AfterAll(func() {
 		_ = s.Close()
+	})
+
+	It("backfills OVA downloads from legacy versions and defaults new records to pending", func() {
+		tx := gormdb.Begin()
+		Expect(tx.Error).NotTo(HaveOccurred())
+		DeferCleanup(func() { Expect(tx.Rollback().Error).NotTo(HaveOccurred()) })
+		Expect(tx.Exec("CREATE TEMP TABLE image_infras (source_id TEXT PRIMARY KEY, agent_version TEXT) ON COMMIT DROP").Error).NotTo(HaveOccurred())
+
+		testCases := []struct {
+			id         string
+			version    *string
+			downloaded bool
+		}{
+			{"missing", nil, false},
+			{"empty", util.ToStrPtr(""), false},
+			{"blank", util.ToStrPtr("   "), false},
+			{"baseline", util.ToStrPtr("v0.5.0"), true},
+			{"downloaded", util.ToStrPtr("v0.33.0"), true},
+		}
+		for _, tc := range testCases {
+			Expect(tx.Exec("INSERT INTO image_infras (source_id, agent_version) VALUES (?, ?)", tc.id, tc.version).Error).NotTo(HaveOccurred())
+		}
+
+		migration, err := os.ReadFile("sql/20261216120000_add_ova_downloaded_to_image_infras.sql")
+		Expect(err).NotTo(HaveOccurred())
+		statements := strings.Split(string(migration), "-- +goose Down")
+		Expect(statements).To(HaveLen(2))
+		Expect(tx.Exec(statements[0]).Error).NotTo(HaveOccurred())
+		for _, tc := range testCases {
+			var downloaded bool
+			Expect(tx.Raw("SELECT ova_downloaded FROM image_infras WHERE source_id = ?", tc.id).Scan(&downloaded).Error).NotTo(HaveOccurred())
+			Expect(downloaded).To(Equal(tc.downloaded), tc.id)
+		}
+		Expect(tx.Exec("INSERT INTO image_infras (source_id) VALUES ('new')").Error).NotTo(HaveOccurred())
+		var downloaded bool
+		Expect(tx.Raw("SELECT ova_downloaded FROM image_infras WHERE source_id = 'new'").Scan(&downloaded).Error).NotTo(HaveOccurred())
+		Expect(downloaded).To(BeFalse())
+		Expect(tx.Exec(statements[1]).Error).NotTo(HaveOccurred())
+		var columnCount int
+		Expect(tx.Raw("SELECT COUNT(*) FROM pg_attribute WHERE attrelid = 'image_infras'::regclass AND attname = 'ova_downloaded' AND NOT attisdropped").Scan(&columnCount).Error).NotTo(HaveOccurred())
+		Expect(columnCount).To(BeZero())
 	})
 
 	Context("store migrations", Ordered, func() {

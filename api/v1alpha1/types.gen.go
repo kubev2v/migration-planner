@@ -222,6 +222,12 @@ const (
 	PartnerRequestStatusRejected  PartnerRequestStatus = "rejected"
 )
 
+// Defines values for SourceOvaDownloadStatus.
+const (
+	DownloadPending SourceOvaDownloadStatus = "download-pending"
+	OvaDownloaded   SourceOvaDownloadStatus = "ova-downloaded"
+)
+
 // Defines values for SourceUpdateType.
 const (
 	SourceUpdateTypeAuto   SourceUpdateType = "auto"
@@ -1488,10 +1494,16 @@ type Source struct {
 	Name       string     `json:"name"`
 	OnPremises bool       `json:"onPremises"`
 
+	// OvaDownloadStatus Whether an OVA download has been recorded. Container image downloads for updates do not affect this status. ova-downloaded means OVA content was served, not that the client saved the complete file.
+	OvaDownloadStatus SourceOvaDownloadStatus `json:"ovaDownloadStatus"`
+
 	// UpdateType Indicates whether the inventory was updated automatically by an agent or manually by a user
 	UpdateType *SourceUpdateType `json:"updateType,omitempty"`
 	UpdatedAt  time.Time         `json:"updatedAt"`
 }
+
+// SourceOvaDownloadStatus Whether an OVA download has been recorded. Container image downloads for updates do not affect this status. ova-downloaded means OVA content was served, not that the client saved the complete file.
+type SourceOvaDownloadStatus string
 
 // SourceUpdateType Indicates whether the inventory was updated automatically by an agent or manually by a user
 type SourceUpdateType string

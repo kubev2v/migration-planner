@@ -72,12 +72,16 @@ func normalizeInventoryData(data *api.InventoryData) {
 
 func SourceToApi(s model.Source) (api.Source, error) {
 	source := api.Source{
-		Id:         s.ID,
-		Inventory:  nil,
-		CreatedAt:  s.CreatedAt,
-		UpdatedAt:  s.UpdatedAt,
-		OnPremises: s.OnPremises,
-		Name:       s.Name,
+		Id:                s.ID,
+		Inventory:         nil,
+		CreatedAt:         s.CreatedAt,
+		UpdatedAt:         s.UpdatedAt,
+		OnPremises:        s.OnPremises,
+		Name:              s.Name,
+		OvaDownloadStatus: api.DownloadPending,
+	}
+	if s.ImageInfra.OVADownloaded {
+		source.OvaDownloadStatus = api.OvaDownloaded
 	}
 
 	if s.UpdateType != "" {

@@ -20,4 +20,5 @@ type ImageInfra struct {
 	Dns              string
 	AgentVersion     *string
 	AgentToken       *string
+	OVADownloaded    bool `gorm:"not null;default:false"`
 }
