@@ -32,7 +32,7 @@ require (
 	github.com/opencontainers/runtime-spec v1.3.0
 	github.com/openshift/api v0.0.0-20261217231624-38395b121464
 	github.com/openshift/assisted-image-service v0.0.0-20261125122807-482fd1b758ac
-	github.com/openshift/library-go v0.0.0-20261204193326-b4b59726a7c4
+	github.com/openshift/library-go v0.0.0-20261215151322-682ad786df1e
 	github.com/pkg/errors v0.9.1
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/prometheus/client_golang v1.25.0
