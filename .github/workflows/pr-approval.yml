@@ -6,7 +6,7 @@ on:
 
 jobs:
   approve:
-    uses: kubev2v/migration-planner-workflows/.github/workflows/pr-approval.yml@main
+    uses: kubev2v/migration-planner-workflows/.github/workflows/pr-approval.yml@5aaee1ef6b9d154c24963d5a6f8e8720485be110 # main
     with:
       user_path_permissions: |
         migration-planner-sync[bot]:

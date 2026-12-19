@@ -12,7 +12,7 @@ jobs:
     if: >-
       github.event.client_payload.repo == 'kubev2v/assisted-migration-agent' &&
       (github.event.client_payload.target_branch == 'main' || github.event.client_payload.target_branch == 'stable')
-    uses: kubev2v/migration-planner-workflows/.github/workflows/repo-dispatch-update.yml@main
+    uses: kubev2v/migration-planner-workflows/.github/workflows/repo-dispatch-update.yml@5aaee1ef6b9d154c24963d5a6f8e8720485be110 # main
     with:
       sha: ${{ github.event.client_payload.sha }}
       image-tag: ${{ github.event.client_payload.image_tag }}
