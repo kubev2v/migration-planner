@@ -57,6 +57,18 @@ var _ = Describe("AssessmentToV2API", func() {
 	)
 })
 
+var _ = Describe("AssessmentClustersToAPI", func() {
+	It("detects vSAN from VM disk types when datastore data is unavailable", func() {
+		rows := mappers.AssessmentClustersToAPI("vc-1", map[string]model2.InventoryData{
+			"cluster-1": {Vms: model2.VMs{
+				DiskTypes: &map[string]model2.DiskTypeSummary{"vSAN": {VmCount: 1}},
+			}},
+		})
+		Expect(rows).To(HaveLen(1))
+		Expect(rows[0].Vsan).To(HaveValue(BeTrue()))
+	})
+})
+
 var _ = Describe("SourceToApi", func() {
 	DescribeTable("maps download status independently of agent and inventory state", func(downloaded bool, updateType string, agentStatus string, expected api.SourceOvaDownloadStatus) {
 		source := model.Source{
@@ -437,9 +449,9 @@ var _ = Describe("AssessmentToV2API", func() {
 			api.AssessmentRvtoolsFile{VcenterId: second, Filename: "same.xlsx"},
 		))
 		Expect(result.Vcenters).To(ConsistOf(
-			api.SubResource{Id: first},
-			api.SubResource{Id: second},
-			api.SubResource{Id: unnamed},
+			api.VCenterSummary{Id: first},
+			api.VCenterSummary{Id: second},
+			api.VCenterSummary{Id: unnamed},
 		))
 		Expect(result.Data.Data.Vms.Total).To(Equal(30))
 	})

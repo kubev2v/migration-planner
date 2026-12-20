@@ -19,6 +19,7 @@ import (
 	"github.com/kubev2v/migration-planner/internal/service"
 	"github.com/kubev2v/migration-planner/internal/service/mappers"
 	"github.com/kubev2v/migration-planner/internal/store"
+	"github.com/kubev2v/migration-planner/internal/store/model"
 	"github.com/kubev2v/migration-planner/pkg/integrations/iam"
 )
 
@@ -61,11 +62,21 @@ var _ = Describe("authz assessment service", Ordered, func() {
 	})
 
 	Context("inventory access", func() {
-		var assessmentID, vcenterID uuid.UUID
+		var assessmentID, vcenterID, groupID uuid.UUID
 		BeforeEach(func() {
 			assessmentID, vcenterID = uuid.New(), uuid.New()
 			Expect(gormdb.Exec(fmt.Sprintf(insertAssessmentStm, assessmentID, "Inventory access", "org1", "owner", "John", "Doe", service.SourceTypeAgent, "NULL")).Error).To(Succeed())
 			Expect(gormdb.Exec(fmt.Sprintf(insertAssessmentInventoryStm, assessmentID, "main", vcenterID, false, `{"clusters":{"cluster-1":{"vms":{"total":10}}}}`)).Error).To(Succeed())
+			groupID = uuid.New()
+			Expect(gormdb.Create(&model.AssessmentInventory{
+				ID:           groupID,
+				AssessmentID: assessmentID,
+				VCenterID:    vcenterID.String(),
+				Name:         "group-1",
+				IsSubset:     true,
+				Version:      model.InventoryVersionV2,
+				Inventory:    []byte(`{"vcenter":{"vms":{"total":10}}}`),
+			}).Error).To(Succeed())
 			Expect(gormdb.Exec(fmt.Sprintf(insertRelationStm, "assessment", assessmentID, "viewer", "user", "reader")).Error).NotTo(HaveOccurred())
 		})
 		AfterEach(func() {
@@ -81,6 +92,9 @@ var _ = Describe("authz assessment service", Ordered, func() {
 			Expect(inventory.VCenterID).To(Equal(vcenterID.String()))
 			Expect(clusterErr).NotTo(HaveOccurred())
 			Expect(cluster.Vms.Total).To(Equal(10))
+			group, groupErr := svc.GetSubsetGroupInventory(ctx, assessmentID, groupID)
+			Expect(groupErr).NotTo(HaveOccurred())
+			Expect(group.ID).To(Equal(groupID))
 		})
 
 		It("denies an unprivileged user from retrieving inventories", func() {
@@ -93,6 +107,10 @@ var _ = Describe("authz assessment service", Ordered, func() {
 			Expect(cluster).To(BeNil())
 			var clusterForbidden *service.ErrForbidden
 			Expect(errors.As(clusterErr, &clusterForbidden)).To(BeTrue())
+			group, groupErr := svc.GetSubsetGroupInventory(ctx, assessmentID, groupID)
+			Expect(group).To(BeNil())
+			var groupForbidden *service.ErrForbidden
+			Expect(errors.As(groupErr, &groupForbidden)).To(BeTrue())
 		})
 	})
 

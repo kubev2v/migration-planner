@@ -66,6 +66,10 @@ func (f *ForbiddenAssessmentService) GetVcenterInventory(_ context.Context, id, 
 	return nil, service.NewErrForbidden("assessment", id.String())
 }
 
+func (f *ForbiddenAssessmentService) GetSubsetGroupInventory(_ context.Context, id, _ uuid.UUID) (*svcmodel.AssessmentInventory, error) {
+	return nil, service.NewErrForbidden("assessment", id.String())
+}
+
 func (f *ForbiddenAssessmentService) ListAssessments(_ context.Context, _ *service.AssessmentFilter) ([]svcmodel.AssessmentSummary, error) {
 	return nil, service.NewErrForbidden("assessment", "list")
 }

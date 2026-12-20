@@ -99,6 +99,80 @@ var _ = Describe("assessment service", Ordered, func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cluster.Vms.Total).To(Equal(10))
 		})
+
+		It("rejects GetSubsetGroupInventory for RVTools assessments", func() {
+			group, err := svc.GetSubsetGroupInventory(context.Background(), assessmentID, uuid.New())
+			Expect(group).To(BeNil())
+			Expect(err).To(BeAssignableToTypeOf(&service.ErrInvalidRequest{}))
+		})
+	})
+
+	Context("GetSubsetGroupInventory", func() {
+		var assessmentID, vcenterID uuid.UUID
+		var firstGroup model.AssessmentInventory
+
+		BeforeEach(func() {
+			assessmentID, vcenterID = uuid.New(), uuid.New()
+			Expect(gormdb.Exec(fmt.Sprintf(insertAssessmentStm, assessmentID, "Group lookup", "org1", "user1", "John", "Doe", service.SourceTypeAgent, "NULL")).Error).To(Succeed())
+			Expect(gormdb.Exec(fmt.Sprintf(insertAssessmentInventoryStm, assessmentID, "main", vcenterID, false, `{"vcenter":{"vms":{"total":30}}}`)).Error).To(Succeed())
+			firstGroup = model.AssessmentInventory{
+				ID:           uuid.New(),
+				AssessmentID: assessmentID,
+				VCenterID:    vcenterID.String(),
+				Name:         "group-1",
+				IsSubset:     true,
+				Version:      model.InventoryVersionV2,
+				Inventory:    []byte(`{"vcenter":{"vms":{"total":10}}}`),
+			}
+			Expect(gormdb.Create(&firstGroup).Error).To(Succeed())
+		})
+
+		AfterEach(func() {
+			Expect(s.Assessment().Delete(context.Background(), assessmentID)).To(Succeed())
+		})
+
+		It("looks up each group by inventory ID when two groups share a vCenter", func() {
+			secondGroup := firstGroup
+			secondGroup.ID = uuid.New()
+			secondGroup.Name = "group-2"
+			Expect(gormdb.Create(&secondGroup).Error).To(Succeed())
+
+			for _, expected := range []model.AssessmentInventory{firstGroup, secondGroup} {
+				group, err := svc.GetSubsetGroupInventory(context.Background(), assessmentID, expected.ID)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(group.ID).To(Equal(expected.ID))
+				Expect(group.Name).To(Equal(expected.Name))
+				Expect(group.VCenterID).To(Equal(vcenterID.String()))
+				Expect(group.Inventory.Vcenter.Vms.Total).To(Equal(10))
+			}
+		})
+
+		It("does not accept the vCenter ID or main inventory ID as a group ID", func() {
+			assessment, err := svc.GetAssessment(context.Background(), assessmentID)
+			Expect(err).NotTo(HaveOccurred())
+			for _, id := range []uuid.UUID{vcenterID, assessment.MainInventory.ID} {
+				group, err := svc.GetSubsetGroupInventory(context.Background(), assessmentID, id)
+				Expect(group).To(BeNil())
+				Expect(err).To(BeAssignableToTypeOf(&service.ErrResourceNotFound{}))
+			}
+		})
+
+		It("does not return a group belonging to another assessment", func() {
+			otherID := uuid.New()
+			Expect(gormdb.Exec(fmt.Sprintf(insertAssessmentStm, otherID, "Other assessment", "org1", "user1", "John", "Doe", service.SourceTypeAgent, "NULL")).Error).To(Succeed())
+			DeferCleanup(func() {
+				Expect(s.Assessment().Delete(context.Background(), otherID)).To(Succeed())
+			})
+			otherGroup := firstGroup
+			otherGroup.ID = uuid.New()
+			otherGroup.AssessmentID = otherID
+			otherGroup.Name = "other-group"
+			Expect(gormdb.Create(&otherGroup).Error).To(Succeed())
+
+			group, err := svc.GetSubsetGroupInventory(context.Background(), assessmentID, otherGroup.ID)
+			Expect(group).To(BeNil())
+			Expect(err).To(BeAssignableToTypeOf(&service.ErrResourceNotFound{}))
+		})
 	})
 
 	Context("ListAssessments", func() {

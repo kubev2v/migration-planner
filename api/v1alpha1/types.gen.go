@@ -366,6 +366,13 @@ type AssessmentForm struct {
 	SourceType string `json:"sourceType" validate:"required,oneof=inventory agent"`
 }
 
+// AssessmentGroup defines model for AssessmentGroup.
+type AssessmentGroup struct {
+	// Clusters Cluster summaries for this group.
+	Clusters []ClusterSummary `json:"clusters"`
+	Data     InventoryV2      `json:"data"`
+}
+
 // AssessmentRvtoolsFile defines model for AssessmentRvtoolsFile.
 type AssessmentRvtoolsFile struct {
 	// Filename Original uploaded filename
@@ -391,16 +398,6 @@ type AssessmentSharing struct {
 	SharedWith []SharingSubject `json:"sharedWith"`
 }
 
-// AssessmentSubsetInventory defines model for AssessmentSubsetInventory.
-type AssessmentSubsetInventory struct {
-	CreatedAt time.Time          `json:"createdAt"`
-	Id        openapi_types.UUID `json:"id"`
-	Inventory InventoryV2        `json:"inventory"`
-	Name      string             `json:"name"`
-	VcenterId string             `json:"vcenterId"`
-	VmsCount  int                `json:"vmsCount"`
-}
-
 // AssessmentUpdate Update form of the assessment.
 type AssessmentUpdate struct {
 	// Name Name of the assessment
@@ -409,20 +406,24 @@ type AssessmentUpdate struct {
 
 // AssessmentV2 defines model for AssessmentV2.
 type AssessmentV2 struct {
-	Data InventoryV2 `json:"data"`
+	// Clusters All clusters across all vCenters in the assessment.
+	Clusters *[]ClusterSummary `json:"clusters,omitempty"`
+	Data     InventoryV2       `json:"data"`
 
 	// Files Uploaded RVTools files. Empty for non-RVTools assessments or when no filenames were saved.
 	Files *[]AssessmentRvtoolsFile `json:"files,omitempty"`
 
-	// GroupsInventories agent may send inventories for different groups of VMs
-	GroupsInventories *[]AssessmentSubsetInventory `json:"groupsInventories,omitempty"`
-	Id                *openapi_types.UUID          `json:"id,omitempty"`
-	Name              *string                      `json:"name,omitempty"`
-	SourceType        SourceType                   `json:"sourceType"`
+	// Groups Subset group summaries for agent assessments.
+	Groups     *[]GroupSummary     `json:"groups,omitempty"`
+	Id         *openapi_types.UUID `json:"id,omitempty"`
+	Name       *string             `json:"name,omitempty"`
+	SourceType SourceType          `json:"sourceType"`
 
 	// TotalClusters total number of clusters composing this assessment
-	TotalClusters *int          `json:"totalClusters,omitempty"`
-	Vcenters      []SubResource `json:"vcenters"`
+	TotalClusters *int `json:"totalClusters,omitempty"`
+
+	// Vcenters All vCenters in the assessment and their cluster counts.
+	Vcenters []VCenterSummary `json:"vcenters"`
 }
 
 // AssessmentV2Summary defines model for AssessmentV2Summary.
@@ -452,8 +453,9 @@ type AssessmentV2SummaryPermissions string
 
 // AssessmentVCenterV2 defines model for AssessmentVCenterV2.
 type AssessmentVCenterV2 struct {
-	Clusters []SubResource `json:"clusters"`
-	Data     InventoryV2   `json:"data"`
+	// Clusters All clusters in this vCenter.
+	Clusters []ClusterSummary `json:"clusters"`
+	Data     InventoryV2      `json:"data"`
 }
 
 // ClusterFeatures defines model for ClusterFeatures.
@@ -610,6 +612,33 @@ type ClusterSizing struct {
 
 	// WorkerNodes Number of worker nodes
 	WorkerNodes int `json:"workerNodes"`
+}
+
+// ClusterSummary Identify a cluster within an assessment by the pair (vcenterId, id).
+type ClusterSummary struct {
+	// CpuOverCommitment Allocated vCPUs divided by physical cores in the cluster. Omitted when the ratio is unavailable.
+	CpuOverCommitment *float64 `json:"cpuOverCommitment,omitempty"`
+
+	// Drs Whether DRS is enabled on the cluster. Omitted when the setting is unknown.
+	Drs *bool `json:"drs,omitempty"`
+
+	// HostCount Total number of hosts in the cluster.
+	HostCount int `json:"hostCount"`
+
+	// Id Cluster ID within the vCenter.
+	Id string `json:"id"`
+
+	// VcenterId ID of the vCenter that contains the cluster.
+	VcenterId string `json:"vcenterId"`
+
+	// VmCount Total number of VMs in the cluster.
+	VmCount int `json:"vmCount"`
+
+	// Vmotion Whether any host supports vMotion. Omitted when no host reports support information.
+	Vmotion *bool `json:"vmotion,omitempty"`
+
+	// Vsan Whether a datastore or VM disk type indicates vSAN. Omitted when both inventories are unavailable.
+	Vsan *bool `json:"vsan,omitempty"`
 }
 
 // ClusterUtilization defines model for ClusterUtilization.
@@ -832,6 +861,12 @@ type GroupCreateKind string
 
 // GroupList defines model for GroupList.
 type GroupList = []Group
+
+// GroupSummary defines model for GroupSummary.
+type GroupSummary struct {
+	// Id Group ID used to retrieve the subset inventory.
+	Id openapi_types.UUID `json:"id"`
+}
 
 // GroupUpdate defines model for GroupUpdate.
 type GroupUpdate struct {
@@ -1661,11 +1696,6 @@ type StorageIoConfiguration struct {
 // StorageIoConfigurationCongestionThresholdMode Mode for congestion threshold calculation
 type StorageIoConfigurationCongestionThresholdMode string
 
-// SubResource defines model for SubResource.
-type SubResource struct {
-	Id string `json:"id"`
-}
-
 // UpdateInventory defines model for UpdateInventory.
 type UpdateInventory struct {
 	AgentId   openapi_types.UUID `json:"agentId"`
@@ -1675,6 +1705,13 @@ type UpdateInventory struct {
 // VCenter defines model for VCenter.
 type VCenter struct {
 	Id string `json:"id"`
+}
+
+// VCenterSummary defines model for VCenterSummary.
+type VCenterSummary struct {
+	// ClusterCount Total number of clusters in the vCenter.
+	ClusterCount int    `json:"clusterCount"`
+	Id           string `json:"id"`
 }
 
 // VMResourceBreakdown defines model for VMResourceBreakdown.
