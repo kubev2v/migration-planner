@@ -25,16 +25,24 @@ type Assessment struct {
 	Sharing           *Sharing
 }
 
-func (a Assessment) GetSubsetInventory(id uuid.UUID) (AssessmentInventory, error) {
+func (a Assessment) GetSubsetVcenter(vcenterID uuid.UUID) (AssessmentInventory, error) {
 	for _, inventory := range a.SubsetInventories {
-		if !inventory.IsSubset {
-			continue
-		}
-		if inventory.VCenterID == id.String() {
+		if inventory.VCenterID == vcenterID.String() {
 			return inventory, nil
 		}
 	}
-	return AssessmentInventory{}, fmt.Errorf("inventory %s not found", id)
+
+	return AssessmentInventory{}, fmt.Errorf("vcenter %s not found", vcenterID)
+}
+
+func (a Assessment) GetSubsetGroup(groupID uuid.UUID) (AssessmentInventory, error) {
+	for _, inventory := range a.SubsetInventories {
+		if inventory.ID == groupID {
+			return inventory, nil
+		}
+	}
+
+	return AssessmentInventory{}, fmt.Errorf("group %s not found", groupID)
 }
 
 // AssessmentSummary is a lightweight projection of an assessment used by list

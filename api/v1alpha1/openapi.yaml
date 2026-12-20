@@ -1432,6 +1432,64 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/v2/assessments/{id}/groups/{gid}:
+    get:
+      tags:
+        - assessment
+      description: Get the specified subset group inventory
+      operationId: getSubsetGroupInventory
+      parameters:
+        - name: id
+          in: path
+          description: ID of the assessment
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: gid
+          in: path
+          description: ID of the subset group inventory
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssessmentGroup"
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: NotFound
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/v2/assessments/{id}/vcenters/{vid}/clusters/{cid}:
     get:
       tags:
@@ -3679,13 +3737,19 @@ components:
           $ref: "#/components/schemas/InventoryV2"
         vcenters:
           type: array
+          description: All vCenters in the assessment and their cluster counts.
           items:
-            $ref: "#/components/schemas/SubResource"
-        groupsInventories:
-            type: array
-            description: agent may send inventories for different groups of VMs
-            items:
-              $ref: "#/components/schemas/AssessmentSubsetInventory"
+            $ref: "#/components/schemas/VCenterSummary"
+        clusters:
+          type: array
+          description: All clusters across all vCenters in the assessment.
+          items:
+            $ref: "#/components/schemas/ClusterSummary"
+        groups:
+          type: array
+          description: Subset group summaries for agent assessments.
+          items:
+            $ref: "#/components/schemas/GroupSummary"
         files:
           type: array
           description: Uploaded RVTools files. Empty for non-RVTools assessments or when no filenames were saved.
@@ -3706,44 +3770,87 @@ components:
           $ref: "#/components/schemas/InventoryV2"
         clusters:
           type: array
+          description: All clusters in this vCenter.
           items:
-            $ref: "#/components/schemas/SubResource"
+            $ref: "#/components/schemas/ClusterSummary"
       required:
         - data
         - clusters
 
-    SubResource:
+    AssessmentGroup:
       type: object
       properties:
-        id:
-          type: string
+        data:
+          $ref: "#/components/schemas/InventoryV2"
+        clusters:
+          type: array
+          description: Cluster summaries for this group.
+          items:
+            $ref: "#/components/schemas/ClusterSummary"
       required:
-        - id
+        - data
+        - clusters
 
-    AssessmentSubsetInventory:
+    GroupSummary:
       type: object
       required:
         - id
-        - name
-        - vcenterId
-        - vmsCount
-        - inventory
-        - createdAt
       properties:
         id:
           type: string
           format: uuid
-        name:
+          description: Group ID used to retrieve the subset inventory.
+
+    ClusterSummary:
+      type: object
+      description: Identify a cluster within an assessment by the pair (vcenterId, id).
+      required:
+        - id
+        - vcenterId
+        - vmCount
+        - hostCount
+      properties:
+        id:
           type: string
+          description: Cluster ID within the vCenter.
         vcenterId:
           type: string
-        vmsCount:
+          description: ID of the vCenter that contains the cluster.
+        vmCount:
           type: integer
-        inventory:
-          $ref: "#/components/schemas/InventoryV2"
-        createdAt:
+          minimum: 0
+          description: Total number of VMs in the cluster.
+        hostCount:
+          type: integer
+          minimum: 0
+          description: Total number of hosts in the cluster.
+        vmotion:
+          type: boolean
+          description: Whether any host supports vMotion. Omitted when no host reports support information.
+        drs:
+          type: boolean
+          description: Whether DRS is enabled on the cluster. Omitted when the setting is unknown.
+        vsan:
+          type: boolean
+          description: Whether a datastore or VM disk type indicates vSAN. Omitted when both inventories are unavailable.
+        cpuOverCommitment:
+          type: number
+          format: double
+          minimum: 0
+          description: Allocated vCPUs divided by physical cores in the cluster. Omitted when the ratio is unavailable.
+
+    VCenterSummary:
+      type: object
+      required:
+        - id
+        - clusterCount
+      properties:
+        id:
           type: string
-          format: date-time
+        clusterCount:
+          type: integer
+          minimum: 0
+          description: Total number of clusters in the vCenter.
 
     AssessmentV2Summary:
       type: object

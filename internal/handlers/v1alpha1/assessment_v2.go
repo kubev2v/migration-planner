@@ -413,6 +413,36 @@ func (h *ServiceHandler) GetAssessmentV2(ctx context.Context, request server.Get
 	return server.GetAssessmentV2200JSONResponse(mappers.AssessmentToV2API(assessment)), nil
 }
 
+// GetSubsetGroupInventory (GET /api/v2/assessments/{id}/groups/{gid})
+func (h *ServiceHandler) GetSubsetGroupInventory(ctx context.Context, request server.GetSubsetGroupInventoryRequestObject) (server.GetSubsetGroupInventoryResponseObject, error) {
+	logger := log.NewDebugLogger("assessment_v2_handler").
+		WithContext(ctx).
+		Operation("get_subset_group_inventory").
+		WithUUID("assessment_id", request.Id).
+		WithUUID("group_id", request.Gid).
+		Build()
+
+	inv, err := h.assessmentSrv.GetSubsetGroupInventory(ctx, request.Id, request.Gid)
+	if err != nil {
+		logger.Error(err).Log()
+		switch err.(type) {
+		case *service.ErrInvalidRequest:
+			return server.GetSubsetGroupInventory400JSONResponse{Message: err.Error()}, nil
+		case *service.ErrResourceNotFound:
+			return server.GetSubsetGroupInventory404JSONResponse{Message: err.Error()}, nil
+		case *service.ErrForbidden:
+			return server.GetSubsetGroupInventory403JSONResponse{Message: err.Error()}, nil
+		default:
+			return server.GetSubsetGroupInventory500JSONResponse{Message: "failed to get group inventory"}, nil
+		}
+	}
+
+	return server.GetSubsetGroupInventory200JSONResponse{
+		Data:     mappers.InventoryToV2API(*inv),
+		Clusters: mappers.AssessmentClustersToAPI(inv.VCenterID, inv.Inventory.Clusters),
+	}, nil
+}
+
 // GetVcenter (GET /api/v2/assessments/{id}/vcenters/{vid})
 func (h *ServiceHandler) GetVcenter(ctx context.Context, request server.GetVcenterRequestObject) (server.GetVcenterResponseObject, error) {
 	logger := log.NewDebugLogger("assessment_v2_handler").
@@ -437,7 +467,7 @@ func (h *ServiceHandler) GetVcenter(ctx context.Context, request server.GetVcent
 
 	return server.GetVcenter200JSONResponse{
 		Data:     mappers.InventoryToV2API(*inv),
-		Clusters: mappers.AssessmentClustersToAPI(inv.Inventory.Clusters),
+		Clusters: mappers.AssessmentClustersToAPI(inv.VCenterID, inv.Inventory.Clusters),
 	}, nil
 }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 
 	svcmodel "github.com/kubev2v/migration-planner/internal/model"
 
@@ -317,57 +318,52 @@ func sharingToApi(s *svcmodel.Sharing) *api.AssessmentSharing {
 }
 
 func AssessmentToV2API(assessment *svcmodel.Assessment) api.AssessmentV2 {
-	vcenters := make([]api.SubResource, 0, len(assessment.SubsetInventories))
-	var subsets []api.AssessmentSubsetInventory
-	var totalClusters int
 	apiAssessment := api.AssessmentV2{
 		Id:         &assessment.ID,
 		Name:       &assessment.Name,
 		SourceType: sourceTypeToApi(assessment.SourceType),
+		Data:       InventoryToV2API(assessment.MainInventory),
 	}
 
-	files := make([]api.AssessmentRvtoolsFile, 0, len(assessment.SubsetInventories))
+	files := make([]api.AssessmentRvtoolsFile, 0)
+	var inventories []svcmodel.AssessmentInventory
 	switch assessment.SourceType {
 	case service.SourceTypeRvtools:
-		for _, inv := range assessment.SubsetInventories {
-			vcenters = append(vcenters, api.SubResource{
-				Id: inv.VCenterID,
-			})
+		inventories = assessment.SubsetInventories
+		for _, inv := range inventories {
 			if inv.Name != "" {
 				files = append(files, api.AssessmentRvtoolsFile{
 					VcenterId: inv.VCenterID,
 					Filename:  inv.Name,
 				})
 			}
-			totalClusters += len(inv.Inventory.Clusters)
 		}
 	default:
-		vcenters = append(vcenters, api.SubResource{
-			Id: assessment.MainInventory.VCenterID,
-		})
-
-		totalClusters += len(assessment.MainInventory.Inventory.Clusters)
-
-		for _, inv := range assessment.SubsetInventories {
-			subsets = append(subsets, api.AssessmentSubsetInventory{
-				Id:        inv.ID,
-				Name:      inv.Name,
-				VcenterId: inv.VCenterID,
-				VmsCount:  inv.VMsCount,
-				CreatedAt: inv.CreatedAt,
-				Inventory: InventoryToV2API(inv),
-			})
+		inventories = []svcmodel.AssessmentInventory{assessment.MainInventory}
+		if len(assessment.SubsetInventories) > 0 {
+			groups := make([]api.GroupSummary, len(assessment.SubsetInventories))
+			for i, inv := range assessment.SubsetInventories {
+				groups[i] = api.GroupSummary{Id: inv.ID}
+			}
+			apiAssessment.Groups = &groups
 		}
 	}
 
-	apiAssessment.Vcenters = vcenters
-	apiAssessment.Data = InventoryToV2API(assessment.MainInventory)
-	apiAssessment.Files = &files
-	apiAssessment.TotalClusters = &totalClusters
+	apiAssessment.Vcenters = make([]api.VCenterSummary, 0, len(inventories))
+	clusters := make([]api.ClusterSummary, 0)
 
-	if len(subsets) > 0 {
-		apiAssessment.GroupsInventories = &subsets
+	for _, inv := range inventories {
+		apiAssessment.Vcenters = append(apiAssessment.Vcenters, api.VCenterSummary{
+			Id:           inv.VCenterID,
+			ClusterCount: len(inv.Inventory.Clusters),
+		})
+		clusters = append(clusters, AssessmentClustersToAPI(inv.VCenterID, inv.Inventory.Clusters)...)
 	}
+
+	totalClusters := len(clusters)
+	apiAssessment.Clusters = &clusters
+	apiAssessment.TotalClusters = &totalClusters
+	apiAssessment.Files = &files
 
 	return apiAssessment
 }
@@ -402,13 +398,65 @@ func AssessmentSummaryToApi(a svcmodel.AssessmentSummary) api.AssessmentV2Summar
 	return result
 }
 
-func AssessmentClustersToAPI(clusters map[string]svcmodel.InventoryData) []api.SubResource {
-	result := make([]api.SubResource, 0, len(clusters))
-	for id := range clusters {
-		result = append(result, api.SubResource{Id: id})
+func AssessmentClustersToAPI(vcenterID string, clusters map[string]svcmodel.InventoryData) []api.ClusterSummary {
+	result := make([]api.ClusterSummary, 0, len(clusters))
+	for id, cluster := range clusters {
+		cs := api.ClusterSummary{
+			Id:                id,
+			VcenterId:         vcenterID,
+			VmCount:           cluster.Vms.Total,
+			HostCount:         cluster.Infra.TotalHosts,
+			CpuOverCommitment: cluster.Infra.CpuOverCommitment,
+		}
+
+		if cluster.Infra.Hosts != nil {
+			supported := isVmotionSupported(cluster.Infra.Hosts)
+			cs.Vmotion = &supported
+		}
+
+		if cluster.ClusterFeatures != nil {
+			cs.Drs = cluster.ClusterFeatures.DrsEnabled
+		}
+
+		if cluster.Infra.Datastores != nil || cluster.Vms.DiskTypes != nil {
+			vsanDetected := isVsanDetected(cluster.Infra.Datastores, cluster.Vms.DiskTypes)
+			cs.Vsan = &vsanDetected
+		}
+
+		result = append(result, cs)
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Id < result[j].Id })
 	return result
+}
+
+func isVmotionSupported(hosts *[]svcmodel.Host) bool {
+	for _, host := range *hosts {
+		if host.VmotionSupported == nil {
+			continue
+		}
+		if *host.VmotionSupported {
+			return true
+		}
+	}
+	return false
+}
+
+func isVsanDetected(datastores []svcmodel.Datastore, diskTypes *map[string]svcmodel.DiskTypeSummary) bool {
+	for _, datastore := range datastores {
+		if strings.Contains(strings.ToLower(datastore.Type), "vsan") {
+			return true
+		}
+	}
+
+	if diskTypes != nil {
+		for diskType := range *diskTypes {
+			if strings.Contains(strings.ToLower(diskType), "vsan") {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 func InventoryToV2API(ai svcmodel.AssessmentInventory) api.InventoryV2 {

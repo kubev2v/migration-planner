@@ -60,6 +60,10 @@ func (e *EventAssessmentService) GetVcenterInventory(ctx context.Context, assess
 	return e.inner.GetVcenterInventory(ctx, assessmentId, vcenterID)
 }
 
+func (e *EventAssessmentService) GetSubsetGroupInventory(ctx context.Context, assessmentID, groupID uuid.UUID) (*svcmodel.AssessmentInventory, error) {
+	return e.inner.GetSubsetGroupInventory(ctx, assessmentID, groupID)
+}
+
 func (e *EventAssessmentService) CreateAssessment(ctx context.Context, createForm mappers.AssessmentCreateForm) (*svcmodel.Assessment, error) {
 	accountIdentity, err := e.accountsSvc.GetAccountIdentity(ctx, createForm.OrgID)
 	if err != nil {

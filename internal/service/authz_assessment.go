@@ -195,6 +195,25 @@ func (a *AuthzAssessmentService) GetVcenterInventory(ctx context.Context, assess
 	return a.inner.GetVcenterInventory(ctx, assessmentId, vcenterID)
 }
 
+func (a *AuthzAssessmentService) GetSubsetGroupInventory(ctx context.Context, assessmentID, groupID uuid.UUID) (*svcmodel.AssessmentInventory, error) {
+	user := auth.MustHaveUser(ctx)
+
+	if _, err := a.inner.GetAssessment(ctx, assessmentID); err != nil {
+		return nil, err
+	}
+
+	resource, err := a.store.Authz().GetPermissions(ctx, user.Username, model.NewAssessmentResource(assessmentID.String()))
+	if err != nil {
+		return nil, fmt.Errorf("authz: failed to get permissions: %w", err)
+	}
+
+	if !model.ReadPermission.In(resource.Permissions) {
+		return nil, NewErrForbidden("assessment", assessmentID.String())
+	}
+
+	return a.inner.GetSubsetGroupInventory(ctx, assessmentID, groupID)
+}
+
 func (a *AuthzAssessmentService) CreateAssessment(ctx context.Context, createForm mappers.AssessmentCreateForm) (*svcmodel.Assessment, error) {
 	user := auth.MustHaveUser(ctx)
 

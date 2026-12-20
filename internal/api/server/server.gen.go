@@ -149,6 +149,9 @@ type ServerInterface interface {
 	// (POST /api/v2/assessments/{id}/enhancement-data)
 	SaveAssessmentEnhancementData(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 
+	// (GET /api/v2/assessments/{id}/groups/{gid})
+	GetSubsetGroupInventory(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, gid openapi_types.UUID)
+
 	// (POST /api/v2/assessments/{id}/migration-estimation)
 	CalculateMigrationEstimation(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 
@@ -393,6 +396,11 @@ func (_ Unimplemented) GetAssessmentEnhancementData(w http.ResponseWriter, r *ht
 
 // (POST /api/v2/assessments/{id}/enhancement-data)
 func (_ Unimplemented) SaveAssessmentEnhancementData(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v2/assessments/{id}/groups/{gid})
+func (_ Unimplemented) GetSubsetGroupInventory(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, gid openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1514,6 +1522,41 @@ func (siw *ServerInterfaceWrapper) SaveAssessmentEnhancementData(w http.Response
 	handler.ServeHTTP(w, r.WithContext(ctx))
 }
 
+// GetSubsetGroupInventory operation middleware
+func (siw *ServerInterfaceWrapper) GetSubsetGroupInventory(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "gid" -------------
+	var gid openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "gid", chi.URLParam(r, "gid"), &gid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "gid", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSubsetGroupInventory(w, r, id, gid)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r.WithContext(ctx))
+}
+
 // CalculateMigrationEstimation operation middleware
 func (siw *ServerInterfaceWrapper) CalculateMigrationEstimation(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -2014,6 +2057,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v2/assessments/{id}/enhancement-data", wrapper.SaveAssessmentEnhancementData)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v2/assessments/{id}/groups/{gid}", wrapper.GetSubsetGroupInventory)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v2/assessments/{id}/migration-estimation", wrapper.CalculateMigrationEstimation)
@@ -4414,6 +4460,69 @@ func (response SaveAssessmentEnhancementData500JSONResponse) VisitSaveAssessment
 	return json.NewEncoder(w).Encode(response)
 }
 
+type GetSubsetGroupInventoryRequestObject struct {
+	Id  openapi_types.UUID `json:"id"`
+	Gid openapi_types.UUID `json:"gid"`
+}
+
+type GetSubsetGroupInventoryResponseObject interface {
+	VisitGetSubsetGroupInventoryResponse(w http.ResponseWriter) error
+}
+
+type GetSubsetGroupInventory200JSONResponse AssessmentGroup
+
+func (response GetSubsetGroupInventory200JSONResponse) VisitGetSubsetGroupInventoryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetSubsetGroupInventory400JSONResponse Error
+
+func (response GetSubsetGroupInventory400JSONResponse) VisitGetSubsetGroupInventoryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetSubsetGroupInventory401JSONResponse Error
+
+func (response GetSubsetGroupInventory401JSONResponse) VisitGetSubsetGroupInventoryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetSubsetGroupInventory403JSONResponse Error
+
+func (response GetSubsetGroupInventory403JSONResponse) VisitGetSubsetGroupInventoryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetSubsetGroupInventory404JSONResponse Error
+
+func (response GetSubsetGroupInventory404JSONResponse) VisitGetSubsetGroupInventoryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetSubsetGroupInventory500JSONResponse Error
+
+func (response GetSubsetGroupInventory500JSONResponse) VisitGetSubsetGroupInventoryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type CalculateMigrationEstimationRequestObject struct {
 	Id   openapi_types.UUID `json:"id"`
 	Body *CalculateMigrationEstimationJSONRequestBody
@@ -5035,6 +5144,9 @@ type StrictServerInterface interface {
 
 	// (POST /api/v2/assessments/{id}/enhancement-data)
 	SaveAssessmentEnhancementData(ctx context.Context, request SaveAssessmentEnhancementDataRequestObject) (SaveAssessmentEnhancementDataResponseObject, error)
+
+	// (GET /api/v2/assessments/{id}/groups/{gid})
+	GetSubsetGroupInventory(ctx context.Context, request GetSubsetGroupInventoryRequestObject) (GetSubsetGroupInventoryResponseObject, error)
 
 	// (POST /api/v2/assessments/{id}/migration-estimation)
 	CalculateMigrationEstimation(ctx context.Context, request CalculateMigrationEstimationRequestObject) (CalculateMigrationEstimationResponseObject, error)
@@ -6305,6 +6417,33 @@ func (sh *strictHandler) SaveAssessmentEnhancementData(w http.ResponseWriter, r 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SaveAssessmentEnhancementDataResponseObject); ok {
 		if err := validResponse.VisitSaveAssessmentEnhancementDataResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSubsetGroupInventory operation middleware
+func (sh *strictHandler) GetSubsetGroupInventory(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, gid openapi_types.UUID) {
+	var request GetSubsetGroupInventoryRequestObject
+
+	request.Id = id
+	request.Gid = gid
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetSubsetGroupInventory(ctx, request.(GetSubsetGroupInventoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSubsetGroupInventory")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSubsetGroupInventoryResponseObject); ok {
+		if err := validResponse.VisitGetSubsetGroupInventoryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -10,6 +10,8 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/kubev2v/migration-planner/internal/util"
+
 	model2 "github.com/kubev2v/migration-planner/internal/model"
 
 	"github.com/google/uuid"
@@ -34,6 +36,7 @@ const (
 type assessmentV2ServiceStub struct {
 	service.AssessmentServicer
 	listAssessments     func(context.Context, *service.AssessmentFilter) ([]model2.AssessmentSummary, error)
+	getGroupInventory   func(uuid.UUID, uuid.UUID) (*model2.AssessmentInventory, error)
 	assessment          *model2.Assessment
 	updateErr           error
 	updatedAssessmentID uuid.UUID
@@ -52,6 +55,14 @@ func (s *assessmentV2ServiceStub) GetAssessment(_ context.Context, id uuid.UUID)
 		return nil, service.NewErrAssessmentNotFound(id)
 	}
 	return s.assessment, nil
+}
+
+func (s *assessmentV2ServiceStub) GetVcenterInventory(_ context.Context, _, _ uuid.UUID) (*model2.AssessmentInventory, error) {
+	return &s.assessment.MainInventory, nil
+}
+
+func (s *assessmentV2ServiceStub) GetSubsetGroupInventory(_ context.Context, assessmentID, groupID uuid.UUID) (*model2.AssessmentInventory, error) {
+	return s.getGroupInventory(assessmentID, groupID)
 }
 
 func (s *assessmentV2ServiceStub) UpdateAssessment(_ context.Context, id uuid.UUID, name *string) (*model2.Assessment, error) {
@@ -203,22 +214,56 @@ var _ = Describe("assessment v2 handler", func() {
 			Entry("agent", service.SourceTypeAgent, api.SourceTypeSource),
 		)
 
-		It("returns RVTools aggregate data and only the individual vCenters",
+		It("returns RVTools aggregate data and distinct cluster rows for the same ID in two vCenters",
 			func() {
 				main := inventory("", false, 30, uuid.Nil)
 				subset := []model2.AssessmentInventory{
 					inventory(vcenterID1.String(), true, 10, clusterID1),
-					inventory(vcenterID2.String(), true, 20, clusterID2),
+					inventory(vcenterID2.String(), true, 20, clusterID1),
 				}
+
 				subset[0].Name = "east.xlsx"
 				subset[1].Name = "west.xlsx"
+				east := subset[0].Inventory.Clusters[clusterID1.String()]
+				east.Infra = model2.Infra{
+					TotalHosts: 2,
+					Hosts: &[]model2.Host{
+						{VmotionSupported: util.BoolPtr(false)},
+						{VmotionSupported: util.BoolPtr(true)},
+					},
+					Datastores:        []model2.Datastore{{Type: "vSAN"}},
+					CpuOverCommitment: util.FloatPtr(1.5),
+				}
+				east.ClusterFeatures = &model2.ClusterFeatures{DrsEnabled: util.BoolPtr(false)}
+				subset[0].Inventory.Clusters[clusterID1.String()] = east
+				west := subset[1].Inventory.Clusters[clusterID1.String()]
+				west.Infra = model2.Infra{
+					TotalHosts: 1,
+					Hosts:      &[]model2.Host{{VmotionSupported: util.BoolPtr(false)}},
+					Datastores: []model2.Datastore{{Type: "VMFS"}},
+				}
+				west.ClusterFeatures = &model2.ClusterFeatures{DrsEnabled: util.BoolPtr(true)}
+				subset[1].Inventory.Clusters[clusterID1.String()] = west
 
 				response := getAssessment(service.SourceTypeRvtools, main, subset)
 
 				Expect(response.Data.Data.Vms.Total).To(Equal(30))
+				Expect(response.Groups).To(BeNil())
+				Expect(response.TotalClusters).To(HaveValue(Equal(2)))
+				Expect(response.Clusters).To(HaveValue(ConsistOf(
+					api.ClusterSummary{
+						Id: clusterID1.String(), VcenterId: vcenterID1.String(), VmCount: 10, HostCount: 2,
+						Vmotion: util.BoolPtr(true), Drs: util.BoolPtr(false), Vsan: util.BoolPtr(true),
+						CpuOverCommitment: util.FloatPtr(1.5),
+					},
+					api.ClusterSummary{
+						Id: clusterID1.String(), VcenterId: vcenterID2.String(), VmCount: 20, HostCount: 1,
+						Vmotion: util.BoolPtr(false), Drs: util.BoolPtr(true), Vsan: util.BoolPtr(false),
+					},
+				)))
 				Expect(response.Vcenters).To(ConsistOf(
-					HaveField("Id", vcenterID1.String()),
-					HaveField("Id", vcenterID2.String()),
+					api.VCenterSummary{Id: vcenterID1.String(), ClusterCount: 1},
+					api.VCenterSummary{Id: vcenterID2.String(), ClusterCount: 1},
 				))
 				Expect(response.Files).NotTo(BeNil())
 				Expect(*response.Files).To(ConsistOf(
@@ -228,20 +273,87 @@ var _ = Describe("assessment v2 handler", func() {
 			},
 		)
 
-		It("returns agent main inventory data with one vCenter subresource",
+		It("returns group IDs separately from the agent's main vCenter and clusters",
 			func() {
 				main := inventory(vcenterID1.String(), false, 30, clusterID1)
 
 				s1 := inventory(vcenterID1.String(), true, 10, clusterID2)
+				s1.ID = uuid.New()
 
 				response := getAssessment(service.SourceTypeAgent, main, []model2.AssessmentInventory{s1})
 
 				Expect(response.Data.Id).To(Equal(vcenterID1.String()))
 				Expect(response.Data.Data.Vms.Total).To(Equal(30))
-				Expect(response.Vcenters).To(ConsistOf(HaveField("Id", vcenterID1.String())))
+				Expect(response.Vcenters).To(ConsistOf(api.VCenterSummary{Id: vcenterID1.String(), ClusterCount: 1}))
+				Expect(response.Groups).To(HaveValue(ConsistOf(api.GroupSummary{Id: s1.ID})))
+				Expect(response.Clusters).To(HaveValue(ConsistOf(api.ClusterSummary{
+					Id: clusterID1.String(), VcenterId: vcenterID1.String(), VmCount: 30,
+				})))
+				Expect(response.TotalClusters).To(HaveValue(Equal(1)))
 				Expect(response.Files).NotTo(BeNil())
 				Expect(*response.Files).To(BeEmpty())
 			},
+		)
+	})
+
+	Context("GetSubsetGroupInventory", func() {
+		var assessmentID, groupID uuid.UUID
+		var group model2.AssessmentInventory
+		var stub *assessmentV2ServiceStub
+
+		BeforeEach(func() {
+			assessmentID, groupID = uuid.New(), uuid.New()
+			group = inventory(vcenterID1.String(), true, 10, clusterID2)
+			group.ID = groupID
+			stub = &assessmentV2ServiceStub{
+				getGroupInventory: func(id, gid uuid.UUID) (*model2.AssessmentInventory, error) {
+					Expect(id).To(Equal(assessmentID))
+					Expect(gid).To(Equal(groupID))
+					return &group, nil
+				},
+			}
+		})
+
+		getGroup := func() server.GetSubsetGroupInventoryResponseObject {
+			GinkgoHelper()
+			handler := handlers.NewServiceHandler(nil, stub, nil, nil, nil, nil, nil, nil)
+			response, err := handler.GetSubsetGroupInventory(context.Background(), server.GetSubsetGroupInventoryRequestObject{
+				Id: assessmentID, Gid: groupID,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			return response
+		}
+
+		It("passes both IDs and returns the group's inventory and cluster summaries", func() {
+			response := getGroup()
+			Expect(response).To(BeAssignableToTypeOf(server.GetSubsetGroupInventory200JSONResponse{}))
+			result := response.(server.GetSubsetGroupInventory200JSONResponse)
+			Expect(result.Data.Id).To(Equal(vcenterID1.String()))
+			Expect(result.Data.Data.Vms.Total).To(Equal(10))
+			Expect(result.Clusters).To(ConsistOf(api.ClusterSummary{
+				Id: clusterID2.String(), VcenterId: vcenterID1.String(), VmCount: 10,
+			}))
+		})
+
+		It("returns an empty array when the group has no clusters", func() {
+			group.Inventory.Clusters = nil
+			response := getGroup()
+			Expect(response).To(BeAssignableToTypeOf(server.GetSubsetGroupInventory200JSONResponse{}))
+			Expect(response.(server.GetSubsetGroupInventory200JSONResponse).Clusters).To(Equal([]api.ClusterSummary{}))
+		})
+
+		DescribeTable("maps service errors to HTTP responses",
+			func(serviceErr error, expected server.GetSubsetGroupInventoryResponseObject) {
+				stub.getGroupInventory = func(_, _ uuid.UUID) (*model2.AssessmentInventory, error) {
+					return nil, serviceErr
+				}
+				Expect(getGroup()).To(BeAssignableToTypeOf(expected))
+			},
+			Entry("RVTools assessment returns 400", service.NewErrInvalidRequest("RVTools assessments do not support groups"), server.GetSubsetGroupInventory400JSONResponse{}),
+			Entry("forbidden returns 403", service.NewErrForbidden("assessment", uuid.Nil.String()), server.GetSubsetGroupInventory403JSONResponse{}),
+			Entry("missing assessment returns 404", service.NewErrAssessmentNotFound(uuid.Nil), server.GetSubsetGroupInventory404JSONResponse{}),
+			Entry("missing group returns 404", service.NewErrResourceNotFound(uuid.Nil, "group"), server.GetSubsetGroupInventory404JSONResponse{}),
+			Entry("unexpected error returns 500", errors.New("database unavailable"), server.GetSubsetGroupInventory500JSONResponse{}),
 		)
 	})
 

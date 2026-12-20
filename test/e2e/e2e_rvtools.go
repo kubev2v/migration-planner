@@ -117,8 +117,8 @@ var _ = Describe("e2e-rvtools", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(before.Data.Data.Vms.Total).To(Equal(6))
 			Expect(before.Vcenters).To(ConsistOf(
-				v1alpha1.SubResource{Id: firstVCenterID.String()},
-				v1alpha1.SubResource{Id: secondVCenterID.String()},
+				v1alpha1.VCenterSummary{Id: firstVCenterID.String(), ClusterCount: 1},
+				v1alpha1.VCenterSummary{Id: secondVCenterID.String(), ClusterCount: 2},
 			))
 
 			otherSvc, err := NewPlannerService(UserAuth("rvtools-intruder", "otherorg", config.Cfg.Test.DefaultEmailDomain))
@@ -133,7 +133,7 @@ var _ = Describe("e2e-rvtools", func() {
 
 			after, err := svc.GetAssessment(assessmentID)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(after.Vcenters).To(ConsistOf(v1alpha1.SubResource{Id: secondVCenterID.String()}))
+			Expect(after.Vcenters).To(ConsistOf(v1alpha1.VCenterSummary{Id: secondVCenterID.String(), ClusterCount: 2}))
 			Expect(after.Data.Data.Vms.Total).To(Equal(4))
 
 			_, err = svc.GetVCenter(assessmentID, firstVCenterID.String())
@@ -191,7 +191,7 @@ var _ = Describe("e2e-rvtools", func() {
 				"poweredOn":  1,
 				"poweredOff": 1,
 			}))
-			Expect(initial.Vcenters).To(ConsistOf(v1alpha1.SubResource{Id: firstVCenterID.String()}))
+			Expect(initial.Vcenters).To(ConsistOf(v1alpha1.VCenterSummary{Id: firstVCenterID.String(), ClusterCount: 1}))
 
 			updateJob, err := svc.UploadRVToolsToAssessment(assessmentID, secondFile)
 			Expect(err).NotTo(HaveOccurred())
@@ -213,8 +213,8 @@ var _ = Describe("e2e-rvtools", func() {
 				"poweredOff": 2,
 			}))
 			Expect(aggregated.Vcenters).To(ConsistOf(
-				v1alpha1.SubResource{Id: firstVCenterID.String()},
-				v1alpha1.SubResource{Id: secondVCenterID.String()},
+				v1alpha1.VCenterSummary{Id: firstVCenterID.String(), ClusterCount: 1},
+				v1alpha1.VCenterSummary{Id: secondVCenterID.String(), ClusterCount: 2},
 			))
 		})
 
@@ -250,7 +250,7 @@ var _ = Describe("e2e-rvtools", func() {
 				"poweredOn":  1,
 				"poweredOff": 1,
 			}))
-			Expect(initial.Vcenters).To(ConsistOf(v1alpha1.SubResource{Id: vCenterID.String()}))
+			Expect(initial.Vcenters).To(ConsistOf(v1alpha1.VCenterSummary{Id: vCenterID.String(), ClusterCount: 1}))
 
 			// Re-upload the identical file: the same vCenter ID must be upserted, not aggregated.
 			updateJob, err := svc.UploadRVToolsToAssessment(assessmentID, file)
@@ -270,7 +270,7 @@ var _ = Describe("e2e-rvtools", func() {
 			Expect(afterUpsert.Data.Data.Vms.CpuCores.Total).To(Equal(initial.Data.Data.Vms.CpuCores.Total))
 			Expect(afterUpsert.Data.Data.Vms.RamGB.Total).To(Equal(initial.Data.Data.Vms.RamGB.Total))
 			Expect(afterUpsert.Data.Data.Vms.PowerStates).To(Equal(initial.Data.Data.Vms.PowerStates))
-			Expect(afterUpsert.Vcenters).To(ConsistOf(v1alpha1.SubResource{Id: vCenterID.String()}))
+			Expect(afterUpsert.Vcenters).To(ConsistOf(v1alpha1.VCenterSummary{Id: vCenterID.String(), ClusterCount: 1}))
 		})
 
 		It("rejects uploading RVTools to an assessment owned by another organization", func() {
@@ -314,7 +314,7 @@ var _ = Describe("e2e-rvtools", func() {
 			// The assessment must remain untouched (single vCenter inventory).
 			unchanged, err := svc.GetAssessment(assessmentID)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(unchanged.Vcenters).To(ConsistOf(v1alpha1.SubResource{Id: firstVCenterID.String()}))
+			Expect(unchanged.Vcenters).To(ConsistOf(v1alpha1.VCenterSummary{Id: firstVCenterID.String(), ClusterCount: 1}))
 		})
 
 		It("rejects uploading RVTools to a nonexistent assessment", func() {

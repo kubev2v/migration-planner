@@ -250,6 +250,9 @@ type ClientInterface interface {
 
 	SaveAssessmentEnhancementData(ctx context.Context, id openapi_types.UUID, body SaveAssessmentEnhancementDataJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetSubsetGroupInventory request
+	GetSubsetGroupInventory(ctx context.Context, id openapi_types.UUID, gid openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CalculateMigrationEstimationWithBody request with any body
 	CalculateMigrationEstimationWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -968,6 +971,18 @@ func (c *Client) SaveAssessmentEnhancementDataWithBody(ctx context.Context, id o
 
 func (c *Client) SaveAssessmentEnhancementData(ctx context.Context, id openapi_types.UUID, body SaveAssessmentEnhancementDataJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSaveAssessmentEnhancementDataRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetSubsetGroupInventory(ctx context.Context, id openapi_types.UUID, gid openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSubsetGroupInventoryRequest(c.Server, id, gid)
 	if err != nil {
 		return nil, err
 	}
@@ -2810,6 +2825,47 @@ func NewSaveAssessmentEnhancementDataRequestWithBody(server string, id openapi_t
 	return req, nil
 }
 
+// NewGetSubsetGroupInventoryRequest generates requests for GetSubsetGroupInventory
+func NewGetSubsetGroupInventoryRequest(server string, id openapi_types.UUID, gid openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "gid", runtime.ParamLocationPath, gid)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v2/assessments/%s/groups/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewCalculateMigrationEstimationRequest calls the generic CalculateMigrationEstimation builder with application/json body
 func NewCalculateMigrationEstimationRequest(server string, id openapi_types.UUID, body CalculateMigrationEstimationJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -3366,6 +3422,9 @@ type ClientWithResponsesInterface interface {
 	SaveAssessmentEnhancementDataWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SaveAssessmentEnhancementDataResponse, error)
 
 	SaveAssessmentEnhancementDataWithResponse(ctx context.Context, id openapi_types.UUID, body SaveAssessmentEnhancementDataJSONRequestBody, reqEditors ...RequestEditorFn) (*SaveAssessmentEnhancementDataResponse, error)
+
+	// GetSubsetGroupInventoryWithResponse request
+	GetSubsetGroupInventoryWithResponse(ctx context.Context, id openapi_types.UUID, gid openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetSubsetGroupInventoryResponse, error)
 
 	// CalculateMigrationEstimationWithBodyWithResponse request with any body
 	CalculateMigrationEstimationWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CalculateMigrationEstimationResponse, error)
@@ -4516,6 +4575,33 @@ func (r SaveAssessmentEnhancementDataResponse) StatusCode() int {
 	return 0
 }
 
+type GetSubsetGroupInventoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *AssessmentGroup
+	JSON400      *Error
+	JSON401      *Error
+	JSON403      *Error
+	JSON404      *Error
+	JSON500      *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSubsetGroupInventoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSubsetGroupInventoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type CalculateMigrationEstimationResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -5254,6 +5340,15 @@ func (c *ClientWithResponses) SaveAssessmentEnhancementDataWithResponse(ctx cont
 		return nil, err
 	}
 	return ParseSaveAssessmentEnhancementDataResponse(rsp)
+}
+
+// GetSubsetGroupInventoryWithResponse request returning *GetSubsetGroupInventoryResponse
+func (c *ClientWithResponses) GetSubsetGroupInventoryWithResponse(ctx context.Context, id openapi_types.UUID, gid openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetSubsetGroupInventoryResponse, error) {
+	rsp, err := c.GetSubsetGroupInventory(ctx, id, gid, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSubsetGroupInventoryResponse(rsp)
 }
 
 // CalculateMigrationEstimationWithBodyWithResponse request with arbitrary body returning *CalculateMigrationEstimationResponse
@@ -7620,6 +7715,67 @@ func ParseSaveAssessmentEnhancementDataResponse(rsp *http.Response) (*SaveAssess
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest EnhancementData
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetSubsetGroupInventoryResponse parses an HTTP response from a GetSubsetGroupInventoryWithResponse call
+func ParseGetSubsetGroupInventoryResponse(rsp *http.Response) (*GetSubsetGroupInventoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSubsetGroupInventoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AssessmentGroup
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

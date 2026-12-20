@@ -23,6 +23,7 @@ type AssessmentServicer interface {
 	GetAssessment(ctx context.Context, id uuid.UUID) (*svcmodel.Assessment, error)
 	GetClusterInventory(ctx context.Context, assessmentId, vcenterID uuid.UUID, clusterId string) (*svcmodel.InventoryData, error)
 	GetVcenterInventory(ctx context.Context, assessmentId, vcenterID uuid.UUID) (*svcmodel.AssessmentInventory, error)
+	GetSubsetGroupInventory(ctx context.Context, assessmentID, groupID uuid.UUID) (*svcmodel.AssessmentInventory, error)
 	CreateAssessment(ctx context.Context, createForm mappers.AssessmentCreateForm) (*svcmodel.Assessment, error)
 	UpdateAssessment(ctx context.Context, id uuid.UUID, name *string) (*svcmodel.Assessment, error)
 	DeleteAssessment(ctx context.Context, id uuid.UUID) error
@@ -137,7 +138,7 @@ func (as *AssessmentService) GetVcenterInventory(ctx context.Context, assessment
 
 	switch assessment.SourceType {
 	case SourceTypeRvtools:
-		vcenterInv, err := assessment.GetSubsetInventory(vcenterID)
+		vcenterInv, err := assessment.GetSubsetVcenter(vcenterID)
 		if err != nil {
 			return nil, NewErrResourceNotFound(vcenterID, "vcenter")
 		}
@@ -153,6 +154,24 @@ func (as *AssessmentService) GetVcenterInventory(ctx context.Context, assessment
 		return nil, NewErrResourceNotFound(vcenterID, "vcenter")
 	}
 	return &result, nil
+}
+
+func (as *AssessmentService) GetSubsetGroupInventory(ctx context.Context, assessmentID, groupID uuid.UUID) (*svcmodel.AssessmentInventory, error) {
+	assessment, err := as.GetAssessment(ctx, assessmentID)
+	if err != nil {
+		return nil, err
+	}
+
+	if assessment.SourceType == SourceTypeRvtools {
+		return nil, NewErrInvalidRequest("RVTools assessments do not support groups")
+	}
+
+	group, err := assessment.GetSubsetGroup(groupID)
+	if err != nil {
+		return nil, NewErrResourceNotFound(groupID, "group")
+	}
+
+	return &group, nil
 }
 
 func (as *AssessmentService) CreateAssessment(ctx context.Context, createForm mappers.AssessmentCreateForm) (*svcmodel.Assessment, error) {
@@ -329,7 +348,7 @@ func (as *AssessmentService) DeleteVCenterInventory(ctx context.Context, assessm
 	}
 
 	// need to be sure vcenterID is not mainInventory ID
-	inv, err := assessment.GetSubsetInventory(vcenterID)
+	inv, err := assessment.GetSubsetVcenter(vcenterID)
 	if err != nil {
 		return NewErrResourceNotFound(vcenterID, "vcenter")
 	}
