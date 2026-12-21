@@ -20,6 +20,7 @@ import (
 	"github.com/kubev2v/migration-planner/internal/image"
 	"github.com/kubev2v/migration-planner/internal/service"
 	"github.com/kubev2v/migration-planner/internal/service/mappers"
+	"github.com/kubev2v/migration-planner/internal/store/model"
 	"github.com/kubev2v/migration-planner/pkg/version"
 	"go.uber.org/zap"
 )
@@ -80,30 +81,46 @@ func (h *AgentHandler) GetImageUpgradeStatus(ctx context.Context, request agentS
 	}
 
 	if updateAvailable {
-		if !version.IsUpdateSupported(current, version.MinApplianceVersion()) {
+		supported := version.IsUpdateSupported(current, version.MinApplianceVersion())
+		resp.ApplianceImage = &v1alpha1.ApplianceImage{Supported: &supported}
+		if !supported {
 			// The appliance is too old for an in-place update; a new OVA is needed.
-			supported := false
 			reason := "new-ova-required"
-			resp.ApplianceImage = &v1alpha1.ApplianceImage{Supported: &supported, Reason: &reason}
-			return resp, nil
+			resp.ApplianceImage.Reason = &reason
+		} else {
+			staged, err := h.agentImageStaged()
+			if err != nil {
+				return agentServer.GetImageUpgradeStatus500JSONResponse{Message: err.Error()}, nil
+			}
+			if staged {
+				url, expireAt, err := h.sourceSrv.GetSourceDownloadURL(ctx, sourceID, image.AppliancePathName)
+				if err != nil {
+					zap.S().Named("agent_handler").Errorw("failed to mint agent image URL", "source_id", sourceID, "error", err)
+					return agentServer.GetImageUpgradeStatus500JSONResponse{Message: fmt.Sprintf("failed to mint agent image URL for source %s", sourceID)}, nil
+				}
+				resp.ApplianceImage.ImageUrl = &url
+				resp.ApplianceImage.ExpiresAt = &expireAt
+			}
 		}
-		staged, err := h.agentImageStaged()
-		if err != nil {
-			return agentServer.GetImageUpgradeStatus500JSONResponse{Message: err.Error()}, nil
+	}
+
+	// Keep the support decision tied to the version checked by this response.
+	// Inconclusive checks clear an old target without declaring it unsupported.
+	suggested := ""
+	status := model.ApplianceUpdateUnknown
+	if resp.LatestVersion != nil && (served == current ||
+		(updateAvailable && *resp.ApplianceImage.Supported)) {
+		suggested = *resp.LatestVersion
+		status = model.ApplianceUpdateSupported
+	} else if resp.LatestVersion != nil && (!version.IsKnownFormat(current) ||
+		(updateAvailable && !*resp.ApplianceImage.Supported)) {
+		status = model.ApplianceUpdateUnsupported
+	}
+	if source.SuggestedVersion == nil || *source.SuggestedVersion != suggested || source.ApplianceUpdateStatus != status {
+		if err := h.sourceSrv.UpdateSuggestedVersion(ctx, sourceID, suggested, status); err != nil {
+			zap.S().Named("agent_handler").Errorw("failed to save suggested version", "source_id", sourceID, "error", err)
+			return agentServer.GetImageUpgradeStatus500JSONResponse{Message: "failed to save suggested version"}, nil
 		}
-		if !staged {
-			// Nothing is served with the current ISO yet; the agent retries later.
-			supported := true
-			resp.ApplianceImage = &v1alpha1.ApplianceImage{Supported: &supported}
-			return resp, nil
-		}
-		url, expireAt, err := h.sourceSrv.GetSourceDownloadURL(ctx, sourceID, image.AppliancePathName)
-		if err != nil {
-			zap.S().Named("agent_handler").Errorw("failed to mint agent image URL", "source_id", sourceID, "error", err)
-			return agentServer.GetImageUpgradeStatus500JSONResponse{Message: fmt.Sprintf("failed to mint agent image URL for source %s", sourceID)}, nil
-		}
-		supported := true
-		resp.ApplianceImage = &v1alpha1.ApplianceImage{Supported: &supported, ImageUrl: &url, ExpiresAt: &expireAt}
 	}
 
 	return resp, nil

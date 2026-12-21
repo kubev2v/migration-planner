@@ -39,6 +39,44 @@ var _ = Describe("source store", Ordered, func() {
 		_ = s.Close()
 	})
 
+	DescribeTable("preserves the latest upgrade decision across a stale source update", func(suggested string, status model.ApplianceUpdateStatus) {
+		ctx, err := s.NewTransactionContext(context.Background())
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(func() {
+			_, err := store.Rollback(ctx)
+			Expect(err).NotTo(HaveOccurred())
+		})
+
+		previous := "v0.33.0"
+		source, err := s.Source().Create(ctx, model.Source{
+			ID: uuid.New(), Name: "upgrade-test", OrgID: "upgrade-test",
+			SuggestedVersion:      &previous,
+			ApplianceUpdateStatus: model.ApplianceUpdateSupported,
+		})
+		Expect(err).NotTo(HaveOccurred())
+		stale, err := s.Source().Get(ctx, source.ID)
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(s.Source().UpdateSuggestedVersion(ctx, source.ID, suggested, status)).To(Succeed())
+		stale.Name = "renamed"
+		_, err = s.Source().Update(ctx, *stale)
+		Expect(err).NotTo(HaveOccurred())
+
+		actual, err := s.Source().Get(ctx, source.ID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(actual.Name).To(Equal("renamed"))
+		Expect(actual.SuggestedVersion).To(HaveValue(Equal(suggested)))
+		Expect(actual.ApplianceUpdateStatus).To(Equal(status))
+	},
+		Entry("new supported target", "v0.34.0", model.ApplianceUpdateSupported),
+		Entry("unknown result clears the target", "", model.ApplianceUpdateUnknown),
+		Entry("unsupported result clears the target", "", model.ApplianceUpdateUnsupported),
+	)
+
+	It("does not save an upgrade decision for a missing source", func() {
+		Expect(s.Source().UpdateSuggestedVersion(context.Background(), uuid.New(), "v0.34.0", model.ApplianceUpdateSupported)).To(MatchError(store.ErrRecordNotFound))
+	})
+
 	Context("list", func() {
 		It("successfully list all the sources", func() {
 			tx := gormdb.Exec(fmt.Sprintf(insertSourceStm, uuid.NewString(), "source1", "user1", "org_id_1"))

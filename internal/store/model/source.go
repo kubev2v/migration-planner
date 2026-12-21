@@ -13,6 +13,14 @@ type Label struct {
 	SourceID string `gorm:"primaryKey;column:source_id;type:TEXT;"`
 }
 
+type ApplianceUpdateStatus string
+
+const (
+	ApplianceUpdateUnknown     ApplianceUpdateStatus = "unknown"
+	ApplianceUpdateSupported   ApplianceUpdateStatus = "supported"
+	ApplianceUpdateUnsupported ApplianceUpdateStatus = "unsupported"
+)
+
 type Source struct {
 	gorm.Model
 	ID          uuid.UUID `gorm:"primaryKey;"`
@@ -27,6 +35,11 @@ type Source struct {
 	ImageInfra  ImageInfra `gorm:"constraint:OnDelete:CASCADE;"`
 	Labels      []Label    `gorm:"foreignKey:SourceID;references:ID;constraint:OnDelete:CASCADE;"`
 	EmailDomain *string
+
+	// ApplianceUpdateStatus is empty until the first upgrade check. An unknown
+	// result clears SuggestedVersion without declaring the appliance unsupported.
+	ApplianceUpdateStatus ApplianceUpdateStatus `gorm:"not null;default:''"`
+	SuggestedVersion      *string
 }
 
 type SourceList []Source

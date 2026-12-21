@@ -377,17 +377,31 @@ func KnownApplianceVersion(source *model.Source) string {
 	return ""
 }
 
-// CheckAgentVersionWarning compares the version the source runs (agent-reported
-// with the OVA-download stamp as fallback) against the served appliance
-// version, and returns a warning when an update is available.
+func (s *SourceService) UpdateSuggestedVersion(ctx context.Context, id uuid.UUID, suggested string, status model.ApplianceUpdateStatus) error {
+	return s.store.Source().UpdateSuggestedVersion(ctx, id, suggested, status)
+}
+
+// CheckAgentVersionWarning uses the last suggested version when available.
+// Sources that have never checked for upgrades retain the existing behavior.
 func CheckAgentVersionWarning(source *model.Source) *string {
-	versionInfo := version.Get()
-	if !version.IsValidAgentVersion(versionInfo.AgentVersionName) {
+	if source == nil {
 		return nil
 	}
-	served := versionInfo.AgentVersionName
 
-	if source == nil {
+	switch source.ApplianceUpdateStatus {
+	case model.ApplianceUpdateUnknown:
+		return nil
+	case model.ApplianceUpdateUnsupported:
+		message := "No supported in-place update was suggested at the last appliance check. " +
+			"Generate and download a new OVA file, then deploy a new discovery appliance."
+		return &message
+	}
+
+	served := version.Get().AgentVersionName
+	if source.SuggestedVersion != nil {
+		served = *source.SuggestedVersion
+	}
+	if !version.IsValidAgentVersion(served) {
 		return nil
 	}
 
@@ -413,7 +427,7 @@ func CheckAgentVersionWarning(source *model.Source) *string {
 		}
 	}
 
-	if !version.IsUpdateSupported(current, version.MinApplianceVersion()) {
+	if source.SuggestedVersion == nil && !version.IsUpdateSupported(current, version.MinApplianceVersion()) {
 		message := "Your downloaded OVA file was for appliance version " + current + ". "
 		if connected {
 			message = "This appliance is running version " + current + ". "

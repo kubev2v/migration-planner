@@ -142,6 +142,62 @@ var _ = Describe("SourceToApi", func() {
 			Expect(*result.ApplianceUpdateSupported).To(BeTrue())
 		})
 
+		It("uses the suggested version despite a newer SaaS version and minimum", func() {
+			version.SetMinApplianceVersion("v0.33.0")
+			source := model.Source{
+				ApplianceUpdateStatus: model.ApplianceUpdateSupported,
+				Agents:                []model.Agent{{Version: "v0.31.0"}},
+				SuggestedVersion:      util.ToStrPtr("v0.32.0"),
+			}
+			result, err := mappers.SourceToApi(source)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(*result.AgentVersion).To(Equal("v0.31.0"))
+			Expect(*result.AgentVersionWarning).To(ContainSubstring("Version v0.32.0 is available"))
+			Expect(*result.AgentVersionWarning).NotTo(ContainSubstring("v0.33.0"))
+			Expect(result.ApplianceUpdateSupported).To(HaveValue(BeTrue()))
+
+			source.Agents[0].Version = "v0.32.0"
+			result, err = mappers.SourceToApi(source)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.AgentVersionWarning).To(BeNil())
+		})
+
+		It("shows a new-OVA warning when the last check found an unsupported update", func() {
+			source := model.Source{
+				ApplianceUpdateStatus: model.ApplianceUpdateUnsupported,
+				Agents:                []model.Agent{{Version: "v0.31.0"}},
+				SuggestedVersion:      util.ToStrPtr(""),
+			}
+			result, err := mappers.SourceToApi(source)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.AgentVersionWarning).To(HaveValue(ContainSubstring("No supported in-place update")))
+			Expect(result.ApplianceUpdateSupported).To(HaveValue(BeFalse()))
+		})
+
+		It("does not infer support from a newer SaaS minimum after an inconclusive check", func() {
+			version.SetMinApplianceVersion("v0.34.0")
+			source := model.Source{
+				Agents:                []model.Agent{{Version: "v0.32.0"}},
+				SuggestedVersion:      util.ToStrPtr(""),
+				ApplianceUpdateStatus: model.ApplianceUpdateUnknown,
+			}
+			result, err := mappers.SourceToApi(source)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.AgentVersionWarning).To(BeNil())
+			Expect(result.ApplianceUpdateSupported).To(BeNil())
+		})
+
+		It("keeps using the suggested version if the source stops reporting", func() {
+			source := model.Source{
+				ApplianceUpdateStatus: model.ApplianceUpdateSupported,
+				Agents:                []model.Agent{{Version: "v0.31.0", Status: "not-connected"}},
+				SuggestedVersion:      util.ToStrPtr("v0.32.0"),
+			}
+			result, err := mappers.SourceToApi(source)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(*result.AgentVersionWarning).To(ContainSubstring("Version v0.32.0 is now available"))
+		})
+
 		It("maps the warning and unsupported flag below the minimum", func() {
 			version.SetMinApplianceVersion("v0.33.0")
 			source := model.Source{

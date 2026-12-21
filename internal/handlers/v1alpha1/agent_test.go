@@ -15,8 +15,10 @@ import (
 	"github.com/kubev2v/migration-planner/internal/auth"
 	"github.com/kubev2v/migration-planner/internal/config"
 	handlers "github.com/kubev2v/migration-planner/internal/handlers/v1alpha1"
+	"github.com/kubev2v/migration-planner/internal/handlers/v1alpha1/mappers"
 	"github.com/kubev2v/migration-planner/internal/service"
 	"github.com/kubev2v/migration-planner/internal/store"
+	"github.com/kubev2v/migration-planner/internal/store/model"
 	"github.com/kubev2v/migration-planner/pkg/version"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -535,6 +537,10 @@ var _ = Describe("agent update status", Ordered, func() {
 		Expect(*result.LatestVersion).To(Equal("v0.33.0"))
 		Expect(*result.CurrentVersion).To(Equal("v0.33.0"))
 		Expect(result.ApplianceImage).To(BeNil())
+		source, err := s.Source().Get(context.Background(), sourceID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(source.SuggestedVersion).To(HaveValue(Equal("v0.33.0")))
+		Expect(source.ApplianceUpdateStatus).To(Equal(model.ApplianceUpdateSupported))
 	})
 
 	It("mints an image URL when an update is available and staged", func() {
@@ -580,5 +586,97 @@ var _ = Describe("agent update status", Ordered, func() {
 		Expect(*result.UpdateAvailable).To(BeTrue())
 		Expect(result.ApplianceImage).NotTo(BeNil())
 		Expect(result.ApplianceImage.ImageUrl).To(BeNil())
+	})
+
+	It("keeps the SaaS warning at the suggested version until the next check", func() {
+		reportVersion("v0.32.0")
+		h := handlerFor(GinkgoT().TempDir())
+		_, err := h.GetImageUpgradeStatus(agentCtx(sourceID), server.GetImageUpgradeStatusRequestObject{Id: uuid.New()})
+		Expect(err).NotTo(HaveOccurred())
+
+		version.SetAgentVersionName("v0.34.0")
+		version.SetMinApplianceVersion("v0.33.0")
+		source, err := s.Source().Get(context.Background(), sourceID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(source.SuggestedVersion).To(HaveValue(Equal("v0.33.0")))
+		Expect(service.CheckAgentVersionWarning(source)).To(HaveValue(ContainSubstring("Version v0.33.0 is available")))
+		Expect(source.Agents[0].Version).To(Equal("v0.32.0"))
+
+		version.SetMinApplianceVersion("")
+		_, err = h.GetImageUpgradeStatus(agentCtx(sourceID), server.GetImageUpgradeStatusRequestObject{Id: uuid.New()})
+		Expect(err).NotTo(HaveOccurred())
+		source, err = s.Source().Get(context.Background(), sourceID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(source.SuggestedVersion).To(HaveValue(Equal("v0.34.0")))
+	})
+
+	DescribeTable("clears a stale suggestion after an inconclusive check", func(served string) {
+		reportVersion("v0.32.0")
+		h := handlerFor(GinkgoT().TempDir())
+		_, err := h.GetImageUpgradeStatus(agentCtx(sourceID), server.GetImageUpgradeStatusRequestObject{Id: uuid.New()})
+		Expect(err).NotTo(HaveOccurred())
+
+		version.SetAgentVersionName(served)
+		resp, err := h.GetImageUpgradeStatus(agentCtx(sourceID), server.GetImageUpgradeStatusRequestObject{Id: uuid.New()})
+		Expect(err).NotTo(HaveOccurred())
+		result := resp.(server.GetImageUpgradeStatus200JSONResponse)
+		Expect(result.UpdateAvailable).To(HaveValue(BeFalse()))
+		Expect(result.ApplianceImage).To(BeNil())
+		source, err := s.Source().Get(context.Background(), sourceID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(source.SuggestedVersion).To(HaveValue(BeEmpty()))
+		Expect(source.ApplianceUpdateStatus).To(Equal(model.ApplianceUpdateUnknown))
+		apiSource, err := mappers.SourceToApi(*source)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(apiSource.AgentVersionWarning).To(BeNil())
+		Expect(apiSource.ApplianceUpdateSupported).To(BeNil())
+	},
+		Entry("unknown served version", "unknown"),
+		Entry("different release channel", "main-release-0.33-123abcd"),
+	)
+
+	It("clears the suggested version when the API reports the update is unsupported", func() {
+		reportVersion("v0.32.0")
+		h := handlerFor(GinkgoT().TempDir())
+		_, err := h.GetImageUpgradeStatus(agentCtx(sourceID), server.GetImageUpgradeStatusRequestObject{Id: uuid.New()})
+		Expect(err).NotTo(HaveOccurred())
+
+		version.SetMinApplianceVersion("v0.33.0")
+		resp, err := h.GetImageUpgradeStatus(agentCtx(sourceID), server.GetImageUpgradeStatusRequestObject{Id: uuid.New()})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(resp.(server.GetImageUpgradeStatus200JSONResponse).ApplianceImage.Supported).To(HaveValue(BeFalse()))
+		source, err := s.Source().Get(context.Background(), sourceID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(source.SuggestedVersion).To(HaveValue(BeEmpty()))
+		Expect(source.ApplianceUpdateStatus).To(Equal(model.ApplianceUpdateUnsupported))
+		Expect(service.CheckAgentVersionWarning(source)).To(HaveValue(ContainSubstring("No supported in-place update")))
+
+		// Both outcomes clear the target, so the status must be saved even when
+		// the suggested version itself does not change.
+		version.SetAgentVersionName("unknown")
+		_, err = h.GetImageUpgradeStatus(agentCtx(sourceID), server.GetImageUpgradeStatusRequestObject{Id: uuid.New()})
+		Expect(err).NotTo(HaveOccurred())
+		source, err = s.Source().Get(context.Background(), sourceID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(source.ApplianceUpdateStatus).To(Equal(model.ApplianceUpdateUnknown))
+		Expect(service.CheckAgentVersionWarning(source)).To(BeNil())
+	})
+
+	It("preserves the suggested version when preparing the next response fails", func() {
+		reportVersion("v0.32.0")
+		dir := GinkgoT().TempDir()
+		h := handlerFor(dir)
+		_, err := h.GetImageUpgradeStatus(agentCtx(sourceID), server.GetImageUpgradeStatusRequestObject{Id: uuid.New()})
+		Expect(err).NotTo(HaveOccurred())
+
+		version.SetAgentVersionName("v0.34.0")
+		file := filepath.Join(dir, "not-a-directory")
+		Expect(os.WriteFile(file, nil, 0o600)).To(Succeed())
+		resp, err := handlerFor(file).GetImageUpgradeStatus(agentCtx(sourceID), server.GetImageUpgradeStatusRequestObject{Id: uuid.New()})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(resp).To(BeAssignableToTypeOf(server.GetImageUpgradeStatus500JSONResponse{}))
+		source, err := s.Source().Get(context.Background(), sourceID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(source.SuggestedVersion).To(HaveValue(Equal("v0.33.0")))
 	})
 })

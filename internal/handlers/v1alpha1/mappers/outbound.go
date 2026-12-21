@@ -183,8 +183,23 @@ func SourceToApi(s model.Source) (api.Source, error) {
 	if warning := service.CheckAgentVersionWarning(&s); warning != nil {
 		source.AgentVersionWarning = warning
 	}
-	supported := version.IsUpdateSupported(current, version.MinApplianceVersion())
-	source.ApplianceUpdateSupported = &supported
+	var supported bool
+	switch s.ApplianceUpdateStatus {
+	case model.ApplianceUpdateUnknown:
+		// An inconclusive check cannot establish whether an update is supported.
+	case model.ApplianceUpdateSupported:
+		supported = true
+		source.ApplianceUpdateSupported = &supported
+	case model.ApplianceUpdateUnsupported:
+		source.ApplianceUpdateSupported = &supported
+	default:
+		if s.SuggestedVersion != nil {
+			supported = *s.SuggestedVersion != ""
+		} else {
+			supported = version.IsUpdateSupported(current, version.MinApplianceVersion())
+		}
+		source.ApplianceUpdateSupported = &supported
+	}
 
 	// We are mapping only the first agent based on created_at timestamp and ignore the rest for now.
 	// TODO:
