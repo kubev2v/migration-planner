@@ -17,6 +17,7 @@ type Source interface {
 	Get(ctx context.Context, id uuid.UUID) (*model.Source, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 	Update(ctx context.Context, source model.Source) (*model.Source, error)
+	UpdateSuggestedVersion(ctx context.Context, id uuid.UUID, suggested string, status model.ApplianceUpdateStatus) error
 }
 
 type SourceStore struct {
@@ -83,12 +84,28 @@ func (s *SourceStore) Delete(ctx context.Context, id uuid.UUID) error {
 }
 
 func (s *SourceStore) Update(ctx context.Context, source model.Source) (*model.Source, error) {
-	result := s.getDB(ctx).Model(&source).Clauses(clause.Returning{}).Updates(&source)
+	// Upgrade checks own these fields; a source fetched before a poll must not
+	// overwrite its newer decision when an inventory or metadata update finishes.
+	result := s.getDB(ctx).Model(&source).Omit("SuggestedVersion", "ApplianceUpdateStatus").Clauses(clause.Returning{}).Updates(&source)
 	if result.Error != nil {
 		return nil, result.Error
 	}
 
 	return &source, nil
+}
+
+func (s *SourceStore) UpdateSuggestedVersion(ctx context.Context, id uuid.UUID, suggested string, status model.ApplianceUpdateStatus) error {
+	result := s.getDB(ctx).Model(&model.Source{ID: id}).Updates(map[string]any{
+		"suggested_version":       suggested,
+		"appliance_update_status": status,
+	})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrRecordNotFound
+	}
+	return nil
 }
 
 func (s *SourceStore) getDB(ctx context.Context) *gorm.DB {
