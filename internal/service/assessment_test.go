@@ -393,13 +393,16 @@ var _ = Describe("assessment service", Ordered, func() {
 		})
 
 		Context("with source (sourceID)", func() {
-			It("successfully creates assessment with valid source", func() {
+			DescribeTable("creates assessment with the source's creation-time classification", func(updateType, expectedSourceType string) {
 				// Create a source with inventory first
 				sourceID := uuid.New()
 				inventoryJSON := `{"vcenter_id":"test-vcenter","vcenter":{"vms":{"total":10},"infra":{"totalHosts":5}}}`
 
 				tx := gormdb.Exec(fmt.Sprintf(insertSourceStm, sourceID, "test-source", "user1", "org1", inventoryJSON))
 				Expect(tx.Error).To(BeNil())
+				if updateType != "" {
+					Expect(gormdb.Exec("UPDATE sources SET update_type = ? WHERE id = ?", updateType, sourceID).Error).To(Succeed())
+				}
 
 				testAssessmentID := uuid.New()
 				createForm := mappers.AssessmentCreateForm{
@@ -417,13 +420,27 @@ var _ = Describe("assessment service", Ordered, func() {
 				Expect(assessment).ToNot(BeNil())
 				Expect(assessment.ID).To(Equal(testAssessmentID))
 				Expect(assessment.Username).To(Equal("user1"))
-				Expect(assessment.SourceType).To(Equal(service.SourceTypeAgent))
+				Expect(assessment.SourceType).To(Equal(expectedSourceType))
 				Expect(assessment.SourceID).ToNot(BeNil())
 				Expect(assessment.SourceID.String()).To(Equal(sourceID.String()))
 				Expect(assessment.MainInventory.ID).NotTo(Equal(uuid.Nil))
 				Expect(assessment.MainInventory.Inventory.Vcenter.Vms.Total).To(Equal(10))
 				Expect(assessment.SubsetInventories).To(BeEmpty())
-			})
+
+				// Later source updates must not change the assessment's saved origin.
+				nextUpdateType := "manual"
+				if updateType == "manual" {
+					nextUpdateType = "auto"
+				}
+				Expect(gormdb.Exec("UPDATE sources SET update_type = ? WHERE id = ?", nextUpdateType, sourceID).Error).To(Succeed())
+				persisted, err := svc.GetAssessment(context.TODO(), testAssessmentID)
+				Expect(err).To(BeNil())
+				Expect(persisted.SourceType).To(Equal(expectedSourceType))
+			},
+				Entry("manual upload", "manual", service.SourceTypeInventory),
+				Entry("agent collection", "auto", service.SourceTypeAgent),
+				Entry("default update type", "", service.SourceTypeAgent),
+			)
 
 			It("fails when user orgID is different than source orgID", func() {
 				// Create a source in different org
