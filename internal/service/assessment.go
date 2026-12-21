@@ -197,6 +197,9 @@ func (as *AssessmentService) CreateAssessment(ctx context.Context, createForm ma
 
 		assessment.MainInventory = mainInv
 		assessment.SubsetInventories = nil
+		if source.UpdateType == "manual" {
+			assessment.SourceType = SourceTypeInventory
+		}
 
 		sourceSubsetFilter := store.NewSourceSubsetInventoryQueryFilter().BySourceID(*assessment.SourceID)
 		sourceSubsets, err := as.store.SourceSubsetInventory().List(ctx, sourceSubsetFilter)
