@@ -2913,12 +2913,12 @@ components:
         distributionByComplexity:
           deprecated: true
           type: object
-          description: Distribution of VMs by migration complexity level (0=Unsupported, 1=Easy, 2=Medium, 3=Hard, 4=WhiteGlove)
+          description: Distribution of VMs by migration complexity level (-1=Out of scope, 0=Unknown, 1=Easy, 2=Medium, 3=Hard, 4=WhiteGlove)
           additionalProperties:
             type: integer
         complexityDistribution:
           type: object
-          description: Distribution of VMs by migration complexity level, enriched with total disk size per level. Supersedes distributionByComplexity.
+          description: VM count and total disk size per complexity category, including out-of-scope VMs (-1). Supersedes distributionByComplexity.
           additionalProperties:
             $ref: "#/components/schemas/diskSizeTierSummary"
         ramGB:
@@ -4657,9 +4657,8 @@ components:
         complexityByOS:
           type: array
           description: >
-            OS complexity scores, one entry per score level (0-4).
-            Score 1 indicates the least complex OS to migrate; score 0 indicates an
-            OS with unknown complexity. All five score levels are always present.
+            All six OS complexity categories are present. Score 0 means unknown,
+            scores 1-4 indicate increasing effort, and -1 means out of scope.
           items:
             $ref: "#/components/schemas/ComplexityOSScoreEntry"
         diskSizeRatings:
@@ -4675,7 +4674,7 @@ components:
           description: >
             Per-OS-name score for every OS found in this cluster's inventory. Keys are the
             OS name strings exactly as they appear in vms.osInfo; values are the numeric
-            complexity score assigned by ClassifyOS (0 = unknown, 1-4 = increasing
+            complexity score assigned by ClassifyOS (, -1 = out of scope, 0 = unknown, 1-4 = increasing
             complexity). The map contains one entry per distinct OS name in the cluster,
             regardless of how many VMs run it.
           additionalProperties:
@@ -4685,7 +4684,7 @@ components:
           description: >
             Per-OS-name complexity breakdown. One entry per distinct OS name found in the
             cluster's inventory. Each entry carries the OS name string, its numeric
-            complexity score (0–4), and the number of VMs running it.
+            complexity score (0–4 or -1), and the number of VMs running it.
           items:
             $ref: "#/components/schemas/ComplexityOSNameEntry"
       required:
@@ -4724,8 +4723,7 @@ components:
         score:
           type: integer
           description: >
-            Complexity score from 0 to 4, where 1 indicates the least complex OS
-            to migrate and 0 indicates an OS with unknown complexity.
+            OS complexity category (-1 = out of scope, 0 = unknown, 1-4 = increasing effort).
         vmCount:
           type: integer
           description: Number of VMs at this complexity score
@@ -4746,7 +4744,7 @@ components:
           type: integer
           description: >
             Complexity score assigned by ClassifyOS. 0 = unknown, 1 = least
-            complex, 4 = most complex.
+            complex, 4 = most complex, -1 = out of scope.
         vmCount:
           type: integer
           description: Number of VMs running this OS.
@@ -4941,7 +4939,7 @@ components:
       properties:
         score:
           type: integer
-          description: "Combined OS+Disk complexity score (0-4)."
+          description: "Combined OS+Disk complexity score (-1 = out of scope, 0 = unknown, 1-4 = increasing effort)."
         vmCount:
           type: integer
           description: "Number of VMs at this complexity level."
@@ -4952,7 +4950,7 @@ components:
           type: object
           additionalProperties:
             $ref: '#/components/schemas/SchemaEstimationResult'
-          description: "Full estimation breakdown keyed by schema name. Absent for empty buckets (vmCount == 0)."
+          description: "Full estimation breakdown keyed by schema name. Absent for empty buckets and the out-of-scope bucket."
 
     MigrationEstimationByComplexityResponse:
       type: object
@@ -4964,14 +4962,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OsDiskEstimationEntry'
-          description: "Combined OS+Disk complexity distribution with per-bucket estimation. All 5 score levels (0-4) always present."
+          description: "Combined OS+Disk complexity distribution with per-bucket estimation. All six categories (0-4 and -1) are always present."
         complexityMatrix:
           type: object
           additionalProperties:
             type: object
             additionalProperties:
               type: integer
-          description: "Decision matrix: outer keys are OS scores (0-4), inner keys are disk scores (1-4), values are combined scores."
+          description: "Decision matrix: outer keys are OS scores (0-4 and -1), inner keys are disk scores (1-4), values are combined scores. OS score -1 stays out of scope for every disk size."
         estimationContext:
           $ref: '#/components/schemas/EstimationContext'
           description: "Parameters used to compute the estimates."

@@ -1,11 +1,11 @@
 {{- /*
 Populate Complexity Template - Computes per-VM migration complexity from OS type and disk size.
 
-Complexity levels (stored as INTEGER): 0=Unknown, 1=Easy, 2=Medium, 3=Hard, 4=WhiteGlove.
+Complexity levels (stored as INTEGER): 0=Unknown, 1=Easy, 2=Medium, 3=Hard, 4=WhiteGlove, -1=Out of scope.
 See migration-planner-common/estimations/complexity/README.md for score definitions and heuristics.
 
 OS CASE clauses are injected via {{.OSCaseClauses}}, generated from OSDifficultyScores at
-query-build time. Disk thresholds and the OS×disk combination matrix are hardcoded below.
+query-build time. The matrix is also generated from common. Disk thresholds are defined below.
 
 No template parameters required (OSCaseClauses is pre-rendered before template execution).
 */ -}}

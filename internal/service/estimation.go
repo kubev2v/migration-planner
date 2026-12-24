@@ -63,7 +63,7 @@ func (es *EstimationService) CalculateMigrationEstimation(
 		return nil, err
 	}
 
-	invData, err := resolveEstimationInventoryData(inventory, clusterIDs, assessmentID)
+	vmCount, diskGB, err := resolveEstimationTotals(inventory, clusterIDs, assessmentID)
 	if err != nil {
 		tracer.Error(err).Log()
 		return nil, err
@@ -71,8 +71,8 @@ func (es *EstimationService) CalculateMigrationEstimation(
 
 	baseParams := engines.BuildBaseParams(userParams...)
 	params := append(baseParams,
-		estimation.Param{Key: calculators.ParamVMCount, Value: invData.Vms.Total},
-		estimation.Param{Key: calculators.ParamTotalDiskGB, Value: float64(invData.Vms.DiskGB.Total)},
+		estimation.Param{Key: calculators.ParamVMCount, Value: vmCount},
+		estimation.Param{Key: calculators.ParamTotalDiskGB, Value: diskGB},
 	)
 
 	tracer.Step("mapped_params").WithInt("param_count", len(params)).Log()
@@ -160,7 +160,7 @@ func (es *EstimationService) CalculateMigrationEstimationByComplexity(
 		ComplexityMatrix:  complexity.ComplexityMatrix,
 	}
 	for _, bucket := range result.Buckets {
-		if bucket.VMCount == 0 {
+		if bucket.VMCount == 0 || !complexity.IsEstimationEligible(bucket.Score) {
 			continue
 		}
 		// The inventory reports TiB; calculators use GiB, as does DiskGB.Total.
@@ -208,31 +208,36 @@ func (es *EstimationService) getAggregatedInventoryData(
 	return invData, nil
 }
 
-// resolveInventoryData returns the InventoryData for the given clusterID,
-// or the vCenter-level aggregate when clusterID is empty.
-func resolveInventoryData(inventory svcmodel.Inventory, clusterID string, assessmentID uuid.UUID) (svcmodel.InventoryData, error) {
-	if clusterID == "" {
-		if inventory.Vcenter == nil {
-			return svcmodel.InventoryData{}, fmt.Errorf("inventory has no vcenter-level data")
-		}
-		return *inventory.Vcenter, nil
+// estimationTotals preserves inventory totals for snapshots without an out-of-scope bucket.
+func estimationTotals(vms svcmodel.VMs) (int, float64) {
+	var excluded svcmodel.DiskSizeTierSummary
+	if vms.ComplexityDistribution != nil {
+		excluded = (*vms.ComplexityDistribution)[strconv.Itoa(complexity.ScoreOutOfScope)]
 	}
-	data, ok := inventory.Clusters[clusterID]
-	if !ok {
-		return svcmodel.InventoryData{}, NewErrClusterNotFound(clusterID, assessmentID)
+	if excluded.VmCount == 0 {
+		return vms.Total, float64(vms.DiskGB.Total)
 	}
-	return data, nil
+	if excluded.VmCount >= vms.Total {
+		return 0, 0
+	}
+	// Bucket storage is rounded in TiB, while the inventory total is in whole GiB.
+	diskGB := max(0, float64(vms.DiskGB.Total)-excluded.TotalSizeTB*1024)
+	return vms.Total - excluded.VmCount, diskGB
 }
 
-// resolveEstimationInventoryData returns the combined InventoryData for the given clusterIDs,
-// or the vCenter-level aggregate when clusterIDs is empty.
+// resolveEstimationTotals combines eligible workloads for the selected clusters or the whole vCenter.
 // Empty and duplicate IDs are ignored, but a non-empty list needs at least one usable ID.
-func resolveEstimationInventoryData(inventory svcmodel.Inventory, clusterIDs []string, assessmentID uuid.UUID) (svcmodel.InventoryData, error) {
+func resolveEstimationTotals(inventory svcmodel.Inventory, clusterIDs []string, assessmentID uuid.UUID) (int, float64, error) {
 	if len(clusterIDs) == 0 {
-		return resolveInventoryData(inventory, "", assessmentID)
+		if inventory.Vcenter == nil {
+			return 0, 0, fmt.Errorf("inventory has no vcenter-level data")
+		}
+		count, disk := estimationTotals(inventory.Vcenter.Vms)
+		return count, disk, nil
 	}
 
-	var combined svcmodel.InventoryData
+	var vmCount int
+	var diskGB float64
 	seen := make(map[string]struct{}, len(clusterIDs))
 	for _, clusterID := range clusterIDs {
 		if clusterID == "" {
@@ -243,17 +248,18 @@ func resolveEstimationInventoryData(inventory svcmodel.Inventory, clusterIDs []s
 		}
 		seen[clusterID] = struct{}{}
 
-		data, err := resolveInventoryData(inventory, clusterID, assessmentID)
-		if err != nil {
-			return svcmodel.InventoryData{}, err
+		data, ok := inventory.Clusters[clusterID]
+		if !ok {
+			return 0, 0, NewErrClusterNotFound(clusterID, assessmentID)
 		}
-		combined.Vms.Total += data.Vms.Total
-		combined.Vms.DiskGB.Total += data.Vms.DiskGB.Total
+		count, disk := estimationTotals(data.Vms)
+		vmCount += count
+		diskGB += disk
 	}
 	if len(seen) == 0 {
-		return svcmodel.InventoryData{}, NewErrInvalidRequest("cluster IDs must contain at least one non-empty value")
+		return 0, 0, NewErrInvalidRequest("cluster IDs must contain at least one non-empty value")
 	}
-	return combined, nil
+	return vmCount, diskGB, nil
 }
 
 // buildComplexityResult converts cluster inventory data into complexity breakdowns.
@@ -295,7 +301,7 @@ func (es *EstimationService) buildComplexityResult(clusterInventory svcmodel.Inv
 }
 
 // buildComplexityByOsDisk converts the sparse ComplexityDistribution map (string score → DiskSizeTierSummary)
-// into a []OSDiskEntry in canonical score order (0–4). Absent scores carry VMCount == 0 and TotalSizeTB == 0.
+// into a []OSDiskEntry in canonical score order (0–4, then -1). Absent scores carry VMCount == 0 and TotalSizeTB == 0.
 func buildComplexityByOsDisk(dist *map[string]svcmodel.DiskSizeTierSummary) []complexity.OSDiskEntry {
 	result := make([]complexity.OSDiskEntry, len(complexity.OSScores))
 	for i, s := range complexity.OSScores {
