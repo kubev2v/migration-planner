@@ -95,6 +95,8 @@ func TestIngestSqlite_StorageTopology(t *testing.T) {
 	var source string
 	require.NoError(t, db.QueryRow(`SELECT "VI SDK UUID" FROM vhost WHERE "Object ID" = 'host-1'`).Scan(&source))
 	require.Equal(t, "vcenter-1", source)
+	require.NoError(t, db.QueryRow(`SELECT "VI SDK UUID" FROM vdisk WHERE "VM ID" = 'vm-1'`).Scan(&source))
+	require.Equal(t, "vcenter-1", source)
 	var count int
 	require.NoError(t, db.QueryRow(`SELECT count(*) FROM vhba`).Scan(&count))
 	require.Equal(t, 6, count, "adapters without topology must also be collected")
@@ -287,6 +289,10 @@ func TestIngestRvTools_StorageMetadataAndTopology(t *testing.T) {
 	result, err := parser.IngestRvTools(context.Background(), workbook)
 	require.NoError(t, err)
 	require.True(t, result.IsValid(), "%v", result.Errors)
+
+	var source string
+	require.NoError(t, db.QueryRow(`SELECT "VI SDK UUID" FROM vdisk WHERE "VM ID" = 'vm-1'`).Scan(&source))
+	require.Equal(t, "vc-1", source)
 
 	assertHostStorage(t, parser, Filters{Cluster: "cluster1"}, "host-1",
 		`[{"device":"vmhba0","model":"Local Controller"},{"device":"vmhba64","type":"ISCSI","protocol":"iSCSI","model":"iSCSI Software Adapter","driver":"iscsi_vmk"},{"device":"vmhba65","type":"Fibre Channel","protocol":"FibreChannel","model":"QLE2742","driver":"qla2xxx","nodeWwn":"2000000000000001","portWwn":"2100000000000001"}]`,

@@ -244,7 +244,7 @@ INSERT INTO vdisk (
     "VM ID", "Disk Key", "Unit #", "Path", "Disk Path", "Capacity MiB",
     "Sharing mode", "Raw", "Shared Bus", "Disk Mode", "Disk UUID", "RDM LUN UUID",
     "RDM Device Name", "RDM Backing UUID", "RDM Compatibility Mode", "RDM LUN UUID Source",
-    "Thin", "Thin Provisioned", "Eagerly Scrubbed", "Controller", "Label", "SCSI Unit #"
+    "Thin", "Thin Provisioned", "Eagerly Scrubbed", "Controller", "Label", "SCSI Unit #", "VI SDK UUID"
 )
 SELECT
     d."VM ID",
@@ -282,9 +282,10 @@ SELECT
     END,
     d."Controller",
     d."Label",
-    d."SCSI Unit #"
+    d."SCSI Unit #",
+    vm."VI SDK UUID"
 FROM vdisk_raw d
-WHERE d."VM ID" IN (SELECT "VM ID" FROM vinfo);
+JOIN vinfo vm ON vm."VM ID" = d."VM ID";
 
 DROP TABLE vdisk_raw;
 
