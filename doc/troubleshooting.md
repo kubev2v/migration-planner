@@ -32,6 +32,14 @@ Once you have the IP address, verify that you can access the machine using SSH. 
   2. Check firewall rules to ensure traffic to the Discovery VM is allowed.
 After resolving any connectivity issues, proceed with Step 3 again.
 
+**5. Verify CPU compatibility (AVX / AVX2)**
+The planner-agent is built with newer CPU instruction sets (AVX / AVX2) and requires a CPU generation that
+supports them (Intel Haswell, 4th generation, or newer). On VMware, ensure that the EVC
+(Enhanced vMotion Compatibility) mode of the cluster does not mask these instructions. EVC baselines older
+than "Intel Haswell" (for example "Intel Westmere") hide AVX / AVX2 from the guest VM even when the physical
+CPUs support them, which prevents the planner-agent from running. See the case
+"The planner-agent container fails to start with SIGILL (illegal CPU instruction)" below for details.
+
 ## Now, depending on your case, proceed with the additional steps
 
 ### Case: Unable to Access the Login Page
@@ -60,10 +68,15 @@ If the site isn't reachable, Ensure that traffic to port 3333 is allowed in the 
 Follow these steps to troubleshoot and resolve the issue:
 1. Inspect the logs of the planner-agent container to identify any errors or issues that might have caused it to stop.  
 ```shell
-journaltct --user -u planner-agent
+journalctl --user -u planner-agent
 systemctl --user status planner-agent
 ```  
 Review the output for any error messages or indications of what went wrong.
+
+   **Note:** If the logs show the agent terminating with `SIGILL` (illegal CPU instruction), the CPU of the ESXi
+   host - or the cluster's EVC mode - does not expose the instruction sets the agent requires. In this case,
+   restarting the service or changing the VM resources will not help. See the case
+   "The planner-agent container fails to start with SIGILL (illegal CPU instruction)" below.
 
 2. Restart the planner-agent Container:
 ```shell
@@ -75,6 +88,41 @@ If the issue persist try restarting the Discovery VM.
 
 If the previous troubleshooting steps did not resolve the issue with the planner-agent container, it's advisable to 
 contact Red Hat Support for further assistance. Please submit a ticket, describe the issue and add the logs if possible. 
+
+### Case: The planner-agent container fails to start with SIGILL (illegal CPU instruction)
+
+**Symptoms**  
+* The OVA deploys successfully and the VM powers on, but the planner-agent container does not start - not even
+  when triggered manually.
+* Restarting the planner-agent service or the Discovery VM does not help, and changing the VM's CPU or memory
+  resources does not help either.
+* `podman ps -a` shows the planner-agent container in an Exited state, and the logs
+  (`journalctl --user -u planner-agent`) show the process terminating with `SIGILL` (illegal CPU instruction).
+
+**Root cause**  
+The planner-agent binaries are built with newer CPU instruction sets (AVX / AVX2), which are only available in
+newer CPU generations (Intel Haswell, 4th generation, or newer). When the VM runs on a VMware cluster whose EVC
+(Enhanced vMotion Compatibility) mode is set to an older generation, such as "Intel Westmere", those instructions
+are masked from the guest VM even though the physical hardware may support them. Any attempt to execute them
+results in a SIGILL, and the container exits immediately.
+
+**How to verify**  
+1. In vCenter, check the cluster's EVC mode: select the cluster, then go to **Configure** → **VMware EVC**.
+   Baselines older than "Intel Haswell" (for example "Intel Westmere") mask AVX / AVX2 from the guests.
+2. SSH into the Discovery VM and run the following command:
+```shell
+grep -m1 -o 'avx2' /proc/cpuinfo
+```
+   If the command returns no output, the AVX2 instruction is not exposed to the VM.
+
+**Resolution**  
+1. **Preferred:** raise the cluster's EVC mode to "Intel Haswell" or newer (for example "Intel Skylake"). Note
+   that the EVC mode can only be raised, never lowered, and all hosts in the cluster must support the new
+   baseline - on a production cluster this may require coordination and downtime.
+2. **If the EVC mode cannot be changed on the production cluster:** deploy the Discovery VM on a standalone ESXi
+   host that is not part of the EVC-enabled cluster - for example, upgrade the hardware of one standalone node
+   and deploy the OVA there. The Discovery VM does not need to run inside the assessed cluster; it only needs
+   network access to the vCenter / ESXi environment being assessed.
 
 ### Case: 'not-connected' state of source keeps appearing
 
