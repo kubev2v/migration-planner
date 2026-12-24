@@ -56,7 +56,7 @@ var _ = Describe("migrations", Ordered, func() {
 			Expect(tx.Exec("INSERT INTO image_infras (source_id, agent_version) VALUES (?, ?)", tc.id, tc.version).Error).NotTo(HaveOccurred())
 		}
 
-		migration, err := os.ReadFile("sql/20261216120000_add_ova_downloaded_to_image_infras.sql")
+		migration, err := os.ReadFile("sql/20261223000437_add_ova_downloaded_to_image_infras.sql")
 		Expect(err).NotTo(HaveOccurred())
 		statements := strings.Split(string(migration), "-- +goose Down")
 		Expect(statements).To(HaveLen(2))
