@@ -477,8 +477,8 @@ github.com/opencontainers/selinux v1.15.1 h1:ERxeh5caJvCzNAKdI8WQbJmB1LDTn4BuaAg
 github.com/opencontainers/selinux v1.15.1/go.mod h1:LenyElirjUHszfxrjuFqC85HIeXZKumHcKMQtnaDlQQ=
 github.com/openshift/api v0.0.0-20261222181903-40a487067b99 h1:ay2OJ+yw/JWbc7Pjnn+c654lyGGAmR8JxwBbPBlZkiI=
 github.com/openshift/api v0.0.0-20261222181903-40a487067b99/go.mod h1:2oI3aXQFDjjl7l4xA9ZPSkB+l+lyfWLg7P2sWg9yEvM=
-github.com/openshift/assisted-image-service v0.0.0-20261125122807-482fd1b758ac h1:fGxndGVVPlqxNSt2BGYcJcsB/d3Z5vua5yJ6iE73reI=
-github.com/openshift/assisted-image-service v0.0.0-20261125122807-482fd1b758ac/go.mod h1:a4Fm8EZ0GiF6PbAz7Wmy8rFNnZstpUyKnbcajEO5uGo=
+github.com/openshift/assisted-image-service v0.0.0-20261218093513-978989713ee1 h1:neL9aAUZ13DzQ3VLJneKtZiNdvNvoIXZOrlgUe0+9xM=
+github.com/openshift/assisted-image-service v0.0.0-20261218093513-978989713ee1/go.mod h1:T1l+zodt4j12uWL7IXaDA67KJNIcA5TYxBxCGQSCdNA=
 github.com/openshift/imagebuilder v1.2.22 h1:8x/nwCnA09Zkfp2UjhhySUTRe4EL4RACIEuT+6ik0/Y=
 github.com/openshift/imagebuilder v1.2.22/go.mod h1:5LX/Z+OhWMDsmhwVeu9rRxkzCAsbMITsxRY9jsxedFQ=
 github.com/openshift/library-go v0.0.0-20261204193326-b4b59726a7c4 h1:3iSOj7xqW9MH/i0pL8XSY5zEm5ZnB4Eq0bKSx9g/NFk=
