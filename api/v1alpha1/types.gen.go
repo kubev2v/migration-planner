@@ -427,6 +427,7 @@ type AssessmentV2 struct {
 
 // AssessmentV2Summary defines model for AssessmentV2Summary.
 type AssessmentV2Summary struct {
+	CollectionTime  *time.Time         `json:"collectionTime"`
 	CreatedAt       time.Time          `json:"createdAt"`
 	DatastoresCount int                `json:"datastoresCount"`
 	HostsCount      int                `json:"hostsCount"`

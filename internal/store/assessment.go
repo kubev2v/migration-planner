@@ -43,6 +43,7 @@ func (a *AssessmentStore) List(ctx context.Context, filter *AssessmentQueryFilte
 			return db.Select(
 				"id", "assessment_id", "is_subset",
 				"vms_count", "hosts_count", "networks_count", "datastores_count",
+				"(inventory->>'collection_time')::timestamptz AS collection_time",
 			).
 				Where("is_subset = ?", false)
 		})

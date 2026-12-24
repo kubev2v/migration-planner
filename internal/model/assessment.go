@@ -42,6 +42,7 @@ func (a Assessment) GetSubsetInventory(id uuid.UUID) (AssessmentInventory, error
 type AssessmentSummary struct {
 	ID             uuid.UUID
 	CreatedAt      time.Time
+	CollectionTime *time.Time
 	Name           string
 	OrgID          string
 	Username       string

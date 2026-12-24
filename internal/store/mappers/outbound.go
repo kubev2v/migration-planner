@@ -109,6 +109,7 @@ func AssessmentSummaryFromStore(a storemodel.Assessment) model.AssessmentSummary
 	}
 
 	inv := a.Inventories[0]
+	s.CollectionTime = inv.CollectionTime
 	s.VMsCount = inv.VMsCount
 	s.HostsCount = inv.HostsCount
 	s.NetworksCount = inv.NetworksCount

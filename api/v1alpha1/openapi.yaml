@@ -3748,6 +3748,10 @@ components:
     AssessmentV2Summary:
       type: object
       properties:
+        collectionTime:
+          type: string
+          format: date-time
+          nullable: true
         id:
           type: string
           format: uuid
