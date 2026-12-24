@@ -256,7 +256,7 @@ func (p *Parser) NicTierDistribution(ctx context.Context, filters Filters) (map[
 	return p.readStringIntMap(ctx, q)
 }
 
-// ComplexityDistribution returns VM distribution by migration complexity level (0-4),
+// ComplexityDistribution returns VM distribution by migration complexity category (0–4 and -1),
 // including VM count and total disk size in TB per level.
 func (p *Parser) ComplexityDistribution(ctx context.Context, filters Filters) (map[string]inventory.DiskSizeTierSummary, error) {
 	q, err := p.builder.ComplexityDistributionQuery(filters)

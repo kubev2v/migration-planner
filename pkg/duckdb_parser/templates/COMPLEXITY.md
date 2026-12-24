@@ -32,6 +32,7 @@ The final per-VM score is computed in `populate_complexity.go.tmpl` by combining
 | OS level | Disk level | Final score |
 |---|---|---|
 | unknown | any | 0 |
+| out_of_scope | any | -1 |
 | database | any | 4 |
 | easy | easy / medium | 1 |
 | easy | hard / white glove | 3 |

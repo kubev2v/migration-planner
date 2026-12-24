@@ -14,6 +14,22 @@ import (
 //go:embed templates/*.tmpl
 var templateFS embed.FS
 
+var osScoreToLevel = map[complexity.Score]string{
+	complexity.ScoreUnsupported: "unsupported",
+	complexity.ScoreLevel1:      "easy",
+	complexity.ScoreLevel2:      "medium",
+	complexity.ScoreLevel3:      "hard",
+	complexity.ScoreLevel4:      "database",
+	complexity.ScoreOutOfScope:  "out_of_scope",
+}
+
+var diskScoreToLevel = map[complexity.Score]string{
+	complexity.ScoreLevel1: "easy",
+	complexity.ScoreLevel2: "medium",
+	complexity.ScoreLevel3: "hard",
+	complexity.ScoreLevel4: "whiteglove",
+}
+
 // getTemplate reads a template from the embedded filesystem.
 func getTemplate(name string) (string, error) {
 	content, err := templateFS.ReadFile("templates/" + name + ".go.tmpl")
@@ -465,15 +481,9 @@ func (b *QueryBuilder) VMsWithFaultToleranceCountQuery(filters Filters) (string,
 
 // generateOSCaseClauses reads complexity.OSDifficultyScores and generates SQL WHEN clauses.
 func generateOSCaseClauses() string {
-	scoreToLevel := map[int]string{
-		1: "easy",
-		2: "medium",
-		3: "hard",
-		4: "database",
-	}
 	var clauses []string
 	for keyword, score := range complexity.OSDifficultyScores {
-		level := scoreToLevel[score]
+		level := osScoreToLevel[score]
 		clauses = append(clauses, fmt.Sprintf(
 			"            WHEN LOWER(effective_os) LIKE '%%%s%%' THEN '%s'", strings.ToLower(keyword), level))
 	}
@@ -484,20 +494,6 @@ func generateOSCaseClauses() string {
 // generateComplexityMatrixCaseClauses reads complexity.ComplexityMatrix and generates
 // SQL WHEN clauses for the combined OS+disk complexity CASE expression.
 func generateComplexityMatrixCaseClauses() string {
-	osScoreToLevel := map[complexity.Score]string{
-		0: "unsupported",
-		1: "easy",
-		2: "medium",
-		3: "hard",
-		4: "database",
-	}
-	diskScoreToLevel := map[complexity.Score]string{
-		1: "easy",
-		2: "medium",
-		3: "hard",
-		4: "whiteglove",
-	}
-
 	// Collect and sort outer (OS) keys for deterministic output.
 	osKeys := make([]complexity.Score, 0, len(complexity.ComplexityMatrix))
 	for osScore := range complexity.ComplexityMatrix {

@@ -257,7 +257,7 @@ var _ = Describe("EstimationService", func() {
 		})
 
 		Context("successful calculation", func() {
-			It("returns a result with 5 OS entries and 4 disk entries", func() {
+			It("returns a result with 6 OS entries and 4 disk entries", func() {
 				mockStore.assessments[assessmentID] = createTestAssessmentForComplexity(
 					assessmentID, testUsername, testOrgID, clusterID, defaultOsInfo, defaultDiskTier,
 				)
@@ -266,7 +266,7 @@ var _ = Describe("EstimationService", func() {
 
 				Expect(err).To(BeNil())
 				Expect(result).NotTo(BeNil())
-				Expect(result.ComplexityByOS).To(HaveLen(5))
+				Expect(result.ComplexityByOS).To(HaveLen(6))
 				Expect(result.ComplexityByDisk).To(HaveLen(4))
 
 				outboxCount := countOutboxEventsByType(mockStore.outboxEvents, eventwrap.EventTypeKafka)
@@ -319,7 +319,7 @@ var _ = Describe("EstimationService", func() {
 				Expect(result.ComplexityByDisk[3].TotalSizeTB).To(Equal(0.0))
 			})
 
-			It("OS entries are always in canonical score order 0 through 4", func() {
+			It("OS entries are always in canonical score order", func() {
 				mockStore.assessments[assessmentID] = createTestAssessmentForComplexity(
 					assessmentID, testUsername, testOrgID, clusterID, defaultOsInfo, defaultDiskTier,
 				)
@@ -327,8 +327,8 @@ var _ = Describe("EstimationService", func() {
 				result, err := estimationSrv.CalculateMigrationComplexity(ctx, assessmentID, []string{clusterID})
 
 				Expect(err).To(BeNil())
-				for i, entry := range result.ComplexityByOS {
-					Expect(entry.Score).To(Equal(i))
+				for i, score := range []int{0, 1, 2, 3, 4, -1} {
+					Expect(result.ComplexityByOS[i].Score).To(Equal(score))
 				}
 			})
 
@@ -596,7 +596,7 @@ var _ = Describe("EstimationService", func() {
 
 				Expect(err).To(BeNil())
 				Expect(result).NotTo(BeNil())
-				Expect(result.ComplexityByOS).To(HaveLen(5))
+				Expect(result.ComplexityByOS).To(HaveLen(6))
 				Expect(result.ComplexityByDisk).To(HaveLen(4))
 			})
 
@@ -619,6 +619,48 @@ var _ = Describe("EstimationService", func() {
 
 	Describe("CalculateMigrationEstimation", func() {
 		Context("successful calculation", func() {
+			It("excludes out-of-scope VMs and storage from vCenter and selected cluster estimates", func() {
+				mixed := svcmodel.InventoryData{Vms: svcmodel.VMs{
+					Total: 12, DiskGB: svcmodel.VMResourceBreakdown{Total: 2560},
+					ComplexityDistribution: buildComplexityDistribution(map[string]svcmodel.DiskSizeTierSummary{
+						"0":  {VmCount: 10, TotalSizeTB: 0.5},
+						"-1": {VmCount: 2, TotalSizeTB: 2},
+					}),
+				}}
+				data, err := json.Marshal(svcmodel.Inventory{
+					Vcenter: &mixed,
+					Clusters: map[string]svcmodel.InventoryData{
+						"mixed":  mixed,
+						"legacy": {Vms: svcmodel.VMs{Total: 5, DiskGB: svcmodel.VMResourceBreakdown{Total: 128}}},
+						"infra": {Vms: svcmodel.VMs{
+							Total: 1, DiskGB: svcmodel.VMResourceBreakdown{Total: 10},
+							ComplexityDistribution: buildComplexityDistribution(map[string]svcmodel.DiskSizeTierSummary{
+								"-1": {VmCount: 1, TotalSizeTB: 0.0097},
+							}),
+						}},
+					},
+				})
+				Expect(err).NotTo(HaveOccurred())
+				mockStore.assessments[assessmentID] = createTestAssessmentFromRawInventory(
+					assessmentID, testUsername, testOrgID, data,
+				)
+				for _, tc := range []struct {
+					clusters        []string
+					storage, checks time.Duration
+				}{
+					{nil, 512 * time.Second, time.Hour},
+					{[]string{"mixed", "legacy", "mixed"}, 640 * time.Second, 90 * time.Minute},
+					{[]string{"infra"}, 0, 0},
+				} {
+					result, err := estimationSrv.CalculateMigrationEstimation(ctx, assessmentID, tc.clusters,
+						[]engines.Schema{engines.SchemaNetworkBased}, []estimation.Param{{Key: "transfer_rate_mbps", Value: 8192.0}})
+					Expect(err).NotTo(HaveOccurred())
+					breakdown := result.Estimation[engines.SchemaNetworkBased].Breakdown
+					Expect(breakdown["Storage Migration"].Duration).To(HaveValue(Equal(tc.storage)))
+					Expect(breakdown["Post-Migration Checks"].Duration).To(HaveValue(Equal(tc.checks)))
+				}
+			})
+
 			It("calculates one selected cluster", func() {
 				mockStore.assessments[assessmentID] = createTestAssessmentForEstimation(
 					assessmentID, testUsername, testOrgID, clusterID, 10, 1000,
@@ -968,8 +1010,9 @@ var _ = Describe("EstimationService", func() {
 
 		It("estimates populated buckets using bucket inventory and user params", func() {
 			dist := buildComplexityDistribution(map[string]svcmodel.DiskSizeTierSummary{
-				"1": {VmCount: 30, TotalSizeTB: 5.0},
-				"2": {VmCount: 15, TotalSizeTB: 12.0},
+				"1":  {VmCount: 30, TotalSizeTB: 5.0},
+				"2":  {VmCount: 15, TotalSizeTB: 12.0},
+				"-1": {VmCount: 4, TotalSizeTB: 8.0},
 			})
 			mockStore.assessments[assessmentID] = createTestAssessmentWithComplexityDistribution(
 				assessmentID, testUsername, testOrgID, clusterID, defaultOsInfo, defaultDiskTier, dist,
@@ -980,11 +1023,15 @@ var _ = Describe("EstimationService", func() {
 			result, err := estimationSrv.CalculateMigrationEstimationByComplexity(ctx, assessmentID, []string{clusterID}, schemas, params)
 
 			Expect(err).ToNot(HaveOccurred())
-			Expect(result.Buckets).To(HaveLen(5))
+			Expect(result.Buckets).To(HaveLen(6))
 			Expect(result.Buckets[1].VMCount).To(Equal(30))
 			Expect(result.Buckets[1].TotalSizeTB).To(Equal(5.0))
 			Expect(result.Buckets[2].VMCount).To(Equal(15))
 			Expect(result.Buckets[2].TotalSizeTB).To(Equal(12.0))
+			Expect(result.Buckets[5].Score).To(Equal(-1))
+			Expect(result.Buckets[5].VMCount).To(Equal(4))
+			Expect(result.Buckets[5].TotalSizeTB).To(Equal(8.0))
+			Expect(result.BucketEstimations).NotTo(HaveKey(-1))
 
 			// At 8192 Mbps, the converted 5 TiB and 12 TiB take 5120 and 12288 seconds.
 			expected := []struct {
@@ -1042,7 +1089,7 @@ var _ = Describe("EstimationService", func() {
 			result, err := estimationSrv.CalculateMigrationEstimationByComplexity(ctx, assessmentID, []string{""}, nil, nil)
 
 			Expect(err).ToNot(HaveOccurred())
-			Expect(result.Buckets).To(HaveLen(5))
+			Expect(result.Buckets).To(HaveLen(6))
 			Expect(result.Buckets[1].VMCount).To(Equal(30))
 		})
 	})
