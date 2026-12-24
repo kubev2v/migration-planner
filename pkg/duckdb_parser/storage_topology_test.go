@@ -95,6 +95,8 @@ func TestIngestSqlite_StorageTopology(t *testing.T) {
 	var source string
 	require.NoError(t, db.QueryRow(`SELECT "VI SDK UUID" FROM vhost WHERE "Object ID" = 'host-1'`).Scan(&source))
 	require.Equal(t, "vcenter-1", source)
+	require.NoError(t, db.QueryRow(`SELECT "VI SDK UUID" FROM vdisk WHERE "VM ID" = 'vm-1'`).Scan(&source))
+	require.Equal(t, "vcenter-1", source)
 	var count int
 	require.NoError(t, db.QueryRow(`SELECT count(*) FROM vhba`).Scan(&count))
 	require.Equal(t, 6, count, "adapters without topology must also be collected")
@@ -287,6 +289,10 @@ func TestIngestRvTools_StorageMetadataAndTopology(t *testing.T) {
 	result, err := parser.IngestRvTools(context.Background(), workbook)
 	require.NoError(t, err)
 	require.True(t, result.IsValid(), "%v", result.Errors)
+
+	var source string
+	require.NoError(t, db.QueryRow(`SELECT "VI SDK UUID" FROM vdisk WHERE "VM ID" = 'vm-1'`).Scan(&source))
+	require.Equal(t, "vc-1", source)
 
 	assertHostStorage(t, parser, Filters{Cluster: "cluster1"}, "host-1",
 		`[{"device":"vmhba0","model":"Local Controller"},{"device":"vmhba64","type":"ISCSI","protocol":"iSCSI","model":"iSCSI Software Adapter","driver":"iscsi_vmk"},{"device":"vmhba65","type":"Fibre Channel","protocol":"FibreChannel","model":"QLE2742","driver":"qla2xxx","nodeWwn":"2000000000000001","portWwn":"2100000000000001"}]`,
@@ -791,8 +797,7 @@ func TestDatastoreIngestionDiagnostics(t *testing.T) {
 			require.Equal(t, 3, total)
 
 			// A failed optional datastore write must remain nonfatal and visible.
-			_, err = db.Exec(`ALTER TABLE vdatastore DROP COLUMN "Name"`)
-			require.NoError(t, err)
+			parser = New(&datastoreFailureDB{DB: db, stage: "insert"}, nil)
 			result, err := ingest()
 			require.NoError(t, err)
 			require.False(t, result.HasErrors(), "%v", result.Errors)
@@ -817,7 +822,7 @@ func TestDatastoreIngestionDiagnostics(t *testing.T) {
 
 			for _, stage := range []string{"before", "after", "source"} {
 				t.Run(stage+" count fails", func(t *testing.T) {
-					parser = New(&datastoreCountFailureDB{DB: db, stage: stage}, nil)
+					parser = New(&datastoreFailureDB{DB: db, stage: stage}, nil)
 					completedBefore := logs.FilterMessage("datastore ingestion completed").Len()
 					result, err := ingest()
 					if stage == "source" {
@@ -843,13 +848,20 @@ func TestDatastoreIngestionDiagnostics(t *testing.T) {
 	}
 }
 
-type datastoreCountFailureDB struct {
+type datastoreFailureDB struct {
 	*sql.DB
 	stage             string
 	destinationCounts int
 }
 
-func (db *datastoreCountFailureDB) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+func (db *datastoreFailureDB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	if db.stage == "insert" && strings.Contains(query, "INSERT INTO vdatastore (") {
+		return nil, fmt.Errorf("injected datastore insert failure")
+	}
+	return db.DB.ExecContext(ctx, query, args...)
+}
+
+func (db *datastoreFailureDB) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
 	fail := false
 	if query == "SELECT count(*) FROM vdatastore" {
 		db.destinationCounts++
