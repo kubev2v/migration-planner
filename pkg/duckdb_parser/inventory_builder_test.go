@@ -1333,6 +1333,28 @@ func TestBuildInventory_VMsWithFaultToleranceCount(t *testing.T) {
 	assert.Equal(t, 1, countAfterExclusion, "migration_excluded vm-001 should no longer be counted")
 }
 
+func TestPopulateComplexityOutOfScope(t *testing.T) {
+	parser, db, cleanup := setupTestParser(t, nil)
+	defer cleanup()
+	ctx := context.Background()
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO vinfo ("VM ID", "OS according to the VMware Tools", "OS according to the configuration file") VALUES
+			('photon', 'VMware Photon OS (64-bit)', 'Other'),
+			('crx', '', 'Photon CRX'),
+			('esxi', 'VMware ESXi 8.0 or later', NULL),
+			('unknown', 'Other', NULL);
+		INSERT INTO vdisk ("VM ID", "Capacity MiB") VALUES
+			('photon', 1048576), ('crx', 10485760), ('esxi', 52428800);`)
+	require.NoError(t, err)
+	require.NoError(t, parser.populateComplexity(ctx))
+
+	dist, err := parser.ComplexityDistribution(ctx, Filters{})
+	require.NoError(t, err)
+	assert.Equal(t, 3, dist["-1"].VMCount)
+	assert.Equal(t, 61.0, dist["-1"].TotalSizeTB)
+	assert.Equal(t, 1, dist["0"].VMCount)
+}
+
 func TestBuildInventory_ComplexityDistributionWithDiskSize(t *testing.T) {
 	parser, _, cleanup := setupTestParser(t, &testValidator{})
 	defer cleanup()

@@ -113,12 +113,14 @@ func createTestAssessmentForEstimationHandler(id uuid.UUID, username, orgID, clu
 
 func createTestAssessmentForByComplexityHandler(id uuid.UUID, username, orgID, clusterID string) *model.Assessment {
 	dist := map[string]api.DiskSizeTierSummary{
-		"1": {VmCount: 30, TotalSizeTB: 5.0},
-		"2": {VmCount: 10, TotalSizeTB: 12.0},
+		"1":  {VmCount: 30, TotalSizeTB: 5.0},
+		"2":  {VmCount: 9, TotalSizeTB: 11.0},
+		"-1": {VmCount: 1, TotalSizeTB: 1.0},
 	}
 	osInfo := map[string]api.OsInfo{
 		"Red Hat Enterprise Linux 9 (64-bit)": {Count: 30},
-		"Windows Server 2019":                 {Count: 10},
+		"Windows Server 2019":                 {Count: 9},
+		"VMware Photon OS (64-bit)":           {Count: 1},
 	}
 	diskTier := map[string]api.DiskSizeTierSummary{
 		"0-100GiB": {VmCount: 30, TotalSizeTB: 5.0},
@@ -715,7 +717,7 @@ var _ = Describe("estimation handler", func() {
 
 	Describe("CalculateMigrationComplexity", func() {
 		Context("successful requests", func() {
-			It("returns 200 with complexityByDisk (4 entries) and complexityByOS (5 entries)", func() {
+			It("returns 200 with complexityByDisk (4 entries) and complexityByOS (6 entries)", func() {
 				request := &api.MigrationComplexityRequest{ClusterId: &clusterID}
 				mockStore.assessments[assessmentID] = createTestAssessmentForComplexityHandler(assessmentID, user.Username, user.Organization, clusterID)
 				handler = handlers.NewServiceHandler(nil, service.NewAssessmentService(mockStore, nil, nil), nil, nil, service.NewEstimationService(mockStore), nil, nil, nil)
@@ -729,7 +731,7 @@ var _ = Describe("estimation handler", func() {
 				response, ok := resp.(server.CalculateMigrationComplexity200JSONResponse)
 				Expect(ok).To(BeTrue())
 				Expect(response.ComplexityByDisk).To(HaveLen(4))
-				Expect(response.ComplexityByOS).To(HaveLen(5))
+				Expect(response.ComplexityByOS).To(HaveLen(6))
 			})
 
 			It("returns diskSizeRatings with range-only keys and correct scores", func() {
@@ -787,7 +789,7 @@ var _ = Describe("estimation handler", func() {
 				}
 			})
 
-			It("returns OS scores in canonical order 0 through 4", func() {
+			It("returns OS scores in canonical order", func() {
 				request := &api.MigrationComplexityRequest{ClusterId: &clusterID}
 				mockStore.assessments[assessmentID] = createTestAssessmentForComplexityHandler(assessmentID, user.Username, user.Organization, clusterID)
 				handler = handlers.NewServiceHandler(nil, service.NewAssessmentService(mockStore, nil, nil), nil, nil, service.NewEstimationService(mockStore), nil, nil, nil)
@@ -799,8 +801,8 @@ var _ = Describe("estimation handler", func() {
 
 				Expect(err).To(BeNil())
 				response := resp.(server.CalculateMigrationComplexity200JSONResponse)
-				for i, entry := range response.ComplexityByOS {
-					Expect(entry.Score).To(Equal(i))
+				for i, score := range []int{0, 1, 2, 3, 4, -1} {
+					Expect(response.ComplexityByOS[i].Score).To(Equal(score))
 				}
 			})
 
@@ -973,7 +975,7 @@ var _ = Describe("estimation handler", func() {
 
 	Describe("CalculateMigrationEstimationByComplexity", func() {
 		Context("successful requests", func() {
-			It("returns 200 with complexityByOsDisk (5 entries) and complexityMatrix", func() {
+			It("returns 200 with complexityByOsDisk (6 entries) and complexityMatrix", func() {
 				mockStore.assessments[assessmentID] = createTestAssessmentForByComplexityHandler(
 					assessmentID, user.Username, user.Organization, clusterID,
 				)
@@ -988,11 +990,15 @@ var _ = Describe("estimation handler", func() {
 				Expect(err).To(BeNil())
 				response, ok := resp.(server.CalculateMigrationEstimationByComplexity200JSONResponse)
 				Expect(ok).To(BeTrue())
-				Expect(response.ComplexityByOsDisk).To(HaveLen(5))
-				Expect(response.ComplexityMatrix).NotTo(BeEmpty())
+				Expect(response.ComplexityByOsDisk).To(HaveLen(6))
+				Expect(response.ComplexityMatrix["-1"]).To(Equal(map[string]int{"1": -1, "2": -1, "3": -1, "4": -1}))
+				outOfScope := response.ComplexityByOsDisk[5]
+				Expect(outOfScope.Score).To(Equal(-1))
+				Expect(outOfScope.VmCount).To(Equal(1))
+				Expect(outOfScope.Estimation).To(BeNil())
 			})
 
-			It("populates estimation for non-empty buckets", func() {
+			It("populates estimation for non-empty eligible buckets", func() {
 				mockStore.assessments[assessmentID] = createTestAssessmentForByComplexityHandler(
 					assessmentID, user.Username, user.Organization, clusterID,
 				)

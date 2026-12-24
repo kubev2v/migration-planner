@@ -653,7 +653,7 @@ type ComplexityOSNameEntry struct {
 	// OsName The OS name exactly as it appears in vms.osInfo (e.g. "Red Hat Enterprise Linux 9 (64-bit)").
 	OsName string `json:"osName"`
 
-	// Score Complexity score assigned by ClassifyOS. 0 = unknown, 1 = least complex, 4 = most complex.
+	// Score Complexity score assigned by ClassifyOS. 0 = unknown, 1 = least complex, 4 = most complex, -1 = out of scope.
 	Score int `json:"score"`
 
 	// VmCount Number of VMs running this OS.
@@ -662,7 +662,7 @@ type ComplexityOSNameEntry struct {
 
 // ComplexityOSScoreEntry One entry in the OS complexity breakdown
 type ComplexityOSScoreEntry struct {
-	// Score Complexity score from 0 to 4, where 1 indicates the least complex OS to migrate and 0 indicates an OS with unknown complexity.
+	// Score OS complexity category (-1 = out of scope, 0 = unknown, 1-4 = increasing effort).
 	Score int `json:"score"`
 
 	// VmCount Number of VMs at this complexity score
@@ -1261,25 +1261,25 @@ type MigrationComplexityResponse struct {
 	// ComplexityByDisk Disk-size complexity scores, one entry per score level (1-4). Score 1 is the least complex disk footprint; score 4 is the most complex. Scores correspond to provisioned disk size: 1 (<=10 TB), 2 (<=20 TB), 3 (<=50 TB), 4 (>50 TB). All four score levels are always present.
 	ComplexityByDisk []ComplexityDiskScoreEntry `json:"complexityByDisk"`
 
-	// ComplexityByOS OS complexity scores, one entry per score level (0-4). Score 1 indicates the least complex OS to migrate; score 0 indicates an OS with unknown complexity. All five score levels are always present.
+	// ComplexityByOS All six OS complexity categories are present. Score 0 means unknown, scores 1-4 indicate increasing effort, and -1 means out of scope.
 	ComplexityByOS []ComplexityOSScoreEntry `json:"complexityByOS"`
 
-	// ComplexityByOSName Per-OS-name complexity breakdown. One entry per distinct OS name found in the cluster's inventory. Each entry carries the OS name string, its numeric complexity score (0–4), and the number of VMs running it.
+	// ComplexityByOSName Per-OS-name complexity breakdown. One entry per distinct OS name found in the cluster's inventory. Each entry carries the OS name string, its numeric complexity score (0–4 or -1), and the number of VMs running it.
 	ComplexityByOSName []ComplexityOSNameEntry `json:"complexityByOSName"`
 
 	// DiskSizeRatings Static lookup table mapping each disk-size tier label to its numeric complexity score. The content is identical for every cluster and reflects the DiskSizeScores configuration in the complexity package.
 	DiskSizeRatings map[string]int `json:"diskSizeRatings"`
 
-	// OsRatings Per-OS-name score for every OS found in this cluster's inventory. Keys are the OS name strings exactly as they appear in vms.osInfo; values are the numeric complexity score assigned by ClassifyOS (0 = unknown, 1-4 = increasing complexity). The map contains one entry per distinct OS name in the cluster, regardless of how many VMs run it.
+	// OsRatings Per-OS-name score for every OS found in this cluster's inventory. Keys are the OS name strings exactly as they appear in vms.osInfo; values are the numeric complexity score assigned by ClassifyOS (, -1 = out of scope, 0 = unknown, 1-4 = increasing complexity). The map contains one entry per distinct OS name in the cluster, regardless of how many VMs run it.
 	OsRatings map[string]int `json:"osRatings"`
 }
 
 // MigrationEstimationByComplexityResponse defines model for MigrationEstimationByComplexityResponse.
 type MigrationEstimationByComplexityResponse struct {
-	// ComplexityByOsDisk Combined OS+Disk complexity distribution with per-bucket estimation. All 5 score levels (0-4) always present.
+	// ComplexityByOsDisk Combined OS+Disk complexity distribution with per-bucket estimation. All six categories (0-4 and -1) are always present.
 	ComplexityByOsDisk []OsDiskEstimationEntry `json:"complexityByOsDisk"`
 
-	// ComplexityMatrix Decision matrix: outer keys are OS scores (0-4), inner keys are disk scores (1-4), values are combined scores.
+	// ComplexityMatrix Decision matrix: outer keys are OS scores (0-4 and -1), inner keys are disk scores (1-4), values are combined scores. OS score -1 stays out of scope for every disk size.
 	ComplexityMatrix  map[string]map[string]int `json:"complexityMatrix"`
 	EstimationContext *EstimationContext        `json:"estimationContext,omitempty"`
 }
@@ -1348,10 +1348,10 @@ type OptimizationStatusReason string
 
 // OsDiskEstimationEntry defines model for OsDiskEstimationEntry.
 type OsDiskEstimationEntry struct {
-	// Estimation Full estimation breakdown keyed by schema name. Absent for empty buckets (vmCount == 0).
+	// Estimation Full estimation breakdown keyed by schema name. Absent for empty buckets and the out-of-scope bucket.
 	Estimation *map[string]SchemaEstimationResult `json:"estimation,omitempty"`
 
-	// Score Combined OS+Disk complexity score (0-4).
+	// Score Combined OS+Disk complexity score (-1 = out of scope, 0 = unknown, 1-4 = increasing effort).
 	Score int `json:"score"`
 
 	// TotalDiskSizeTB Total provisioned disk across VMs in this bucket (decimal TB). 0.0 when ComplexityDistribution is absent from the inventory.
@@ -1689,7 +1689,7 @@ type VMResourceBreakdown struct {
 
 // VMs defines model for VMs.
 type VMs struct {
-	// ComplexityDistribution Distribution of VMs by migration complexity level, enriched with total disk size per level. Supersedes distributionByComplexity.
+	// ComplexityDistribution VM count and total disk size per complexity category, including out-of-scope VMs (-1). Supersedes distributionByComplexity.
 	ComplexityDistribution *map[string]DiskSizeTierSummary `json:"complexityDistribution,omitempty"`
 	CpuCores               VMResourceBreakdown             `json:"cpuCores"`
 
@@ -1700,7 +1700,7 @@ type VMs struct {
 	DiskSizeTier       *map[string]DiskSizeTierSummary `json:"diskSizeTier,omitempty"`
 	DiskTypes          *map[string]DiskTypeSummary     `json:"diskTypes,omitempty"`
 
-	// DistributionByComplexity Distribution of VMs by migration complexity level (0=Unsupported, 1=Easy, 2=Medium, 3=Hard, 4=WhiteGlove)
+	// DistributionByComplexity Distribution of VMs by migration complexity level (-1=Out of scope, 0=Unknown, 1=Easy, 2=Medium, 3=Hard, 4=WhiteGlove)
 	// Deprecated:
 	DistributionByComplexity *map[string]int `json:"distributionByComplexity,omitempty"`
 
