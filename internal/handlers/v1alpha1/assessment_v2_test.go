@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"time"
 
 	model2 "github.com/kubev2v/migration-planner/internal/model"
 
@@ -417,6 +418,59 @@ var _ = Describe("assessment v2 handler with database", Ordered, func() {
 	}
 
 	Context("list assessments", func() {
+		collectedAt := time.Date(2025, time.June, 11, 12, 4, 0, 0, time.UTC)
+		DescribeTable("returns the main inventory collection time in the summary", func(sourceType, inventoryJSON string, version uint, want *time.Time) {
+			assessmentID := uuid.New()
+			assessment := model.Assessment{
+				ID: assessmentID, Name: "collection-time", OrgID: "admin", Username: "admin", SourceType: sourceType,
+			}
+			Expect(gormdb.Create(&assessment).Error).To(Succeed())
+			if inventoryJSON != "" {
+				inventories := []model.AssessmentInventory{
+					{ID: uuid.New(), AssessmentID: assessmentID, Name: "main", Version: version, Inventory: []byte(inventoryJSON)},
+					{ID: uuid.New(), AssessmentID: assessmentID, Name: "subset", IsSubset: true, Version: 2, Inventory: []byte(`{"collection_time":"2026-01-01T00:00:00Z"}`)},
+				}
+				Expect(gormdb.Create(&inventories).Error).To(Succeed())
+			}
+
+			ctx := auth.NewTokenContext(context.Background(), auth.User{Username: "admin", Organization: "admin"})
+			srv := handlers.NewServiceHandler(service.NewSourceService(s, nil), service.NewAssessmentService(s, nil, nil), nil, service.NewSizerService(nil, s), nil, nil, nil, nil)
+			summary := assessmentSummary(ctx, srv, &assessmentID)
+			if want == nil {
+				Expect(summary.CollectionTime).To(BeNil())
+			} else {
+				Expect(summary.CollectionTime).NotTo(BeNil())
+				Expect(summary.CollectionTime.Equal(*want)).To(BeTrue())
+			}
+
+			detail, err := s.Assessment().Get(ctx, assessmentID)
+			Expect(err).NotTo(HaveOccurred())
+			if want == nil {
+				Expect(detail.MainInventory.Inventory.CollectionTime).To(BeNil())
+			} else {
+				Expect(detail.MainInventory.Inventory.CollectionTime).NotTo(BeNil())
+				Expect(*summary.CollectionTime).To(BeTemporally("==", *detail.MainInventory.Inventory.CollectionTime))
+			}
+			body, err := json.Marshal(summary)
+			Expect(err).NotTo(HaveOccurred())
+			var response map[string]any
+			Expect(json.Unmarshal(body, &response)).To(Succeed())
+			if want == nil {
+				Expect(response).To(HaveKeyWithValue("collectionTime", BeNil()))
+			} else {
+				Expect(response).To(HaveKeyWithValue("collectionTime", summary.CollectionTime.Format(time.RFC3339)))
+			}
+		},
+			Entry("RVTools", service.SourceTypeRvtools, `{"collection_time":"2025-06-11T12:04:00Z"}`, uint(2), &collectedAt),
+			Entry("RVTools with timezone offset", service.SourceTypeRvtools, `{"collection_time":"2025-06-11T15:04:00+03:00"}`, uint(2), &collectedAt),
+			Entry("agent", service.SourceTypeAgent, `{"collection_time":"2025-06-11T12:04:00Z"}`, uint(2), &collectedAt),
+			Entry("manual inventory", service.SourceTypeInventory, `{"collection_time":"2025-06-11T12:04:00Z"}`, uint(2), &collectedAt),
+			Entry("missing collection time", service.SourceTypeRvtools, `{}`, uint(2), nil),
+			Entry("null collection time", service.SourceTypeRvtools, `{"collection_time":null}`, uint(2), nil),
+			Entry("legacy inventory", service.SourceTypeInventory, `{}`, uint(1), nil),
+			Entry("no inventory", service.SourceTypeInventory, "", uint(2), nil),
+		)
+
 		It("returns an empty list when no assessments exist", func() {
 			user := auth.User{
 				Username:     "empty",

@@ -20,6 +20,9 @@ type AssessmentInventory struct {
 	Version         uint      `gorm:"type:smallint;not null;default:1"`
 	Inventory       []byte    `gorm:"type:jsonb;not null"`
 	AssessmentID    uuid.UUID `gorm:"type:VARCHAR(255);not null;index"`
+
+	// CollectionTime is projected from Inventory for list responses.
+	CollectionTime *time.Time `gorm:"->;-:migration"`
 }
 
 func (AssessmentInventory) TableName() string {

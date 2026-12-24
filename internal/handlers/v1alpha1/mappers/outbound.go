@@ -375,6 +375,7 @@ func AssessmentToV2API(assessment *svcmodel.Assessment) api.AssessmentV2 {
 func AssessmentSummaryToApi(a svcmodel.AssessmentSummary) api.AssessmentV2Summary {
 	result := api.AssessmentV2Summary{
 		Id:             a.ID,
+		CollectionTime: a.CollectionTime,
 		Name:           a.Name,
 		CreatedAt:      a.CreatedAt,
 		OwnerFirstName: a.OwnerFirstName,
