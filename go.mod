@@ -28,7 +28,7 @@ require (
 	github.com/oapi-codegen/nethttp-middleware v1.3.1
 	github.com/oapi-codegen/runtime v1.8.0
 	github.com/onsi/ginkgo/v2 v2.39.1
-	github.com/onsi/gomega v1.47.2
+	github.com/onsi/gomega v1.47.3
 	github.com/open-policy-agent/opa v1.23.3
 	github.com/opencontainers/runtime-spec v1.3.0
 	github.com/openshift/api v0.0.0-20261222181903-40a487067b99
