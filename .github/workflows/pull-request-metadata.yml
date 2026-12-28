@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   validate-pr-title:
-    uses: kubev2v/migration-planner-workflows/.github/workflows/validate-pr-title-description.yml@main
+    uses: kubev2v/migration-planner-workflows/.github/workflows/validate-pr-title-description.yml@ddbcd49381dd58cbd01db135056a4495bac39bd0 # main
     with:
       allowed-types: '["feat","fix","ci","build","chore","docs","refactor","test","style","perf","revert"]'
       jira-pattern: '(ECOPROJECT|OMA)-[0-9]+'
