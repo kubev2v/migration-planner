@@ -15,7 +15,7 @@ jobs:
         && github.event.issue.pull_request
         && github.event.comment.user.login == 'github-actions[bot]'
         && contains(github.event.comment.body, '<!-- pr-welcome-bot -->'))
-    uses: kubev2v/migration-planner-workflows/.github/workflows/pr-welcome.yml@main
+    uses: kubev2v/migration-planner-workflows/.github/workflows/pr-welcome.yml@ddbcd49381dd58cbd01db135056a4495bac39bd0 # main
     with:
       skip-authors: '["red-hat-konflux[bot]","dependabot[bot]","migration-planner-sync[bot]"]'
     secrets:
