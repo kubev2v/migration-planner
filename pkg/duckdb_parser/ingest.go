@@ -84,6 +84,10 @@ func (p *Parser) IngestRvTools(ctx context.Context, excelFile string) (Validatio
 		return result, result.Error()
 	}
 
+	// RVTools may omit the sharing mode.
+	if err := p.populateSharedDisks(ctx); err != nil {
+		return result, fmt.Errorf("populating shared disks: %w", err)
+	}
 	if err := p.populateComplexity(ctx); err != nil {
 		return result, fmt.Errorf("populating complexity: %w", err)
 	}

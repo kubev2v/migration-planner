@@ -104,8 +104,11 @@ CREATE TABLE IF NOT EXISTS vdisk (
     "Controller" VARCHAR,
     "Label" VARCHAR,
     "SCSI Unit #" VARCHAR,
+    "VI SDK UUID" VARCHAR,
     FOREIGN KEY ("VM ID") REFERENCES vinfo("VM ID")
 );
+
+ALTER TABLE vdisk ADD COLUMN IF NOT EXISTS "VI SDK UUID" VARCHAR;
 
 -- Upgrade writable collections initialized before RDM LUN identity was retained.
 ALTER TABLE vdisk ADD COLUMN IF NOT EXISTS "RDM LUN UUID" VARCHAR;

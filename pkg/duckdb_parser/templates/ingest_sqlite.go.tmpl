@@ -129,7 +129,7 @@ INSERT INTO vdisk (
     "VM ID", "Disk Key", "Unit #", "Path", "Disk Path", "Capacity MiB",
     "Sharing mode", "Raw", "Shared Bus", "Disk Mode", "Disk UUID", "RDM LUN UUID",
     "RDM Device Name", "RDM Backing UUID", "RDM Compatibility Mode", "RDM LUN UUID Source",
-    "Thin", "Thin Provisioned", "Eagerly Scrubbed", "Controller", "Label", "SCSI Unit #"
+    "Thin", "Thin Provisioned", "Eagerly Scrubbed", "Controller", "Label", "SCSI Unit #", "VI SDK UUID"
 )
 SELECT
     v.ID,
@@ -163,9 +163,11 @@ SELECT
     disk.eagerlyScrub,
     disk->>'bus',
     '',
-    disk->>'unitNumber'
-FROM src.VM v,
-LATERAL unnest(from_json(v.Disks, '[{"key":"INTEGER","unitNumber":"INTEGER","file":"VARCHAR","capacity":"BIGINT","shared":"BOOLEAN","rdm":"BOOLEAN","bus":"VARCHAR","mode":"VARCHAR","serial":"VARCHAR","lunUuid":"VARCHAR","compatibilityMode":"VARCHAR","backingUuid":"VARCHAR","deviceName":"VARCHAR","physicalMode":"BOOLEAN","thinProvisioned":"BOOLEAN","eagerlyScrub":"BOOLEAN"}]')) AS t(disk)
+    disk->>'unitNumber',
+    about.InstanceUuid
+FROM src.VM v
+CROSS JOIN (SELECT InstanceUuid FROM src.About LIMIT 1) about
+CROSS JOIN LATERAL unnest(from_json(v.Disks, '[{"key":"INTEGER","unitNumber":"INTEGER","file":"VARCHAR","capacity":"BIGINT","shared":"BOOLEAN","rdm":"BOOLEAN","bus":"VARCHAR","mode":"VARCHAR","serial":"VARCHAR","lunUuid":"VARCHAR","compatibilityMode":"VARCHAR","backingUuid":"VARCHAR","deviceName":"VARCHAR","physicalMode":"BOOLEAN","thinProvisioned":"BOOLEAN","eagerlyScrub":"BOOLEAN"}]')) AS t(disk)
 WHERE v.Disks != '[]' AND v.ID IN (SELECT "VM ID" FROM vinfo);
 
 WITH nic_flat AS (

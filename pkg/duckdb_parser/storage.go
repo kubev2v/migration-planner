@@ -26,6 +26,41 @@ func DatastoreResolutionQuery() string {
 	return datastoreResolutionQuery(false)
 }
 
+// populateSharedDisks marks a disk as shared only when multiple VMs use it
+// and none of its attachments reports a sharing mode.
+func (p *Parser) populateSharedDisks(ctx context.Context) error {
+	query := "WITH " + DatastoreResolutionQuery() + `,
+disk_identities AS (
+    SELECT
+        d.rowid AS disk_row_id,
+        d."VM ID" AS vm_id,
+        d."VI SDK UUID" AS vcenter_id,
+        d."Sharing mode" AS shared,
+        COALESCE(d."Path", d."Disk Path") AS file,
+        CASE
+            WHEN d."Raw" IS TRUE AND d."RDM LUN UUID Source" = 'rvtools-raw-lun-id'
+                THEN 'rdm:' || NULLIF(TRIM(d."RDM LUN UUID"), '')
+            WHEN d."Raw" IS FALSE AND file LIKE '[%] _%'
+                THEN 'vmdk:' || ds.datastore_row_id::VARCHAR || ':' || file
+        END AS disk_identity
+    FROM vdisk d
+    LEFT JOIN storage_disk_datastores resolved ON resolved.disk_row_id = d.rowid
+    LEFT JOIN storage_datastores ds ON ds.datastore_row_id = resolved.datastore_row_id
+        AND (ds."VI SDK UUID" IS NULL OR ds."VI SDK UUID" = d."VI SDK UUID")
+    WHERE NULLIF(d."VI SDK UUID", '') IS NOT NULL
+)
+UPDATE vdisk SET "Sharing mode" = TRUE
+WHERE rowid IN (
+    SELECT UNNEST(LIST(disk_row_id))
+    FROM disk_identities
+    WHERE disk_identity IS NOT NULL
+    GROUP BY vcenter_id, disk_identity
+    HAVING COUNT(DISTINCT vm_id) > 1 AND BOOL_AND(shared IS NULL)
+)`
+	_, err := p.db.ExecContext(ctx, query)
+	return err
+}
+
 func storageTopology(ctx context.Context, db store.QueryInterceptor, vmOnly bool) (string, error) {
 	tables, err := storageTables(ctx, db)
 	if err != nil {
